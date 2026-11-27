@@ -49,6 +49,30 @@ try:
     tables = psql(b"select string_agg(table_name,',' order by table_name) from information_schema.tables "
                   b"where table_schema='smartrent' and table_name like any(array['gateway_%','apipay_%'])").decode().strip()
     assert tables == "gateway_events,gateway_orders", tables
+    # Đường nâng cấp từ bảng cổng cũ (như production): database tạm thứ hai, dựng bảng cũ có nội dung trùng rồi chạy 18 hai lần.
+    legacy = "smartrent_audit_" + uuid.uuid4().hex[:12]
+    docker("createdb", "-U", "postgres", legacy)
+    try:
+        def legacy_sql(content):
+            return docker("psql", "-U", "postgres", "-d", legacy, "-v", "ON_ERROR_STOP=1", "-At", data=content).decode().strip()
+        legacy_sql(schema)
+        for name in ["03_seed.sql", "05_demo.sql"]:
+            legacy_sql((ROOT / "database" / name).read_bytes())
+        legacy_sql((ROOT / "backend/tests/pay2s_legacy_fixture.sql").read_bytes())
+        legacy_sql(migration)
+        legacy_sql(migration)
+        result = legacy_sql(b"""set search_path=smartrent,public;
+select (select string_agg(table_name,',' order by table_name) from information_schema.tables where table_schema='smartrent'
+  and table_name like any(array['gateway_%','apipay_%']))
+ || '|' || (select string_agg(id::text||':'||provider,',' order by id) from gateway_orders)
+ || '|' || (select string_agg(event_key||':'||provider||':'||state,',' order by event_key) from gateway_events)
+ || '|' || (select count(*) from notifications where url like '%apipayReview%')
+ || '|' || (select count(*) from pg_indexes where indexname='gateway_orders_pay2s_content_unique');""").splitlines()[-1]
+        expected = ("gateway_events,gateway_orders|00000000-0000-0000-0000-0000000000a3:apipay|legacy-review:apipay:review|0|1")
+        assert result == expected, result
+        print("Legacy upgrade path OK:", result)
+    finally:
+        docker("dropdb", "-U", "postgres", "--force", legacy)
     env = dict(os.environ, SMARTRENT_PAY2S_TEST_CONNECTION=isolated)
     subprocess.run(["dotnet", "test", "backend/tests/SmartRent.Api.Tests", "--no-build", "--filter", "FullyQualifiedName~Pay2S"], cwd=ROOT, env=env, check=True)
     subprocess.run([os.sys.executable, "backend/tests/pay2s_http.py"], cwd=ROOT, env=env, check=True)

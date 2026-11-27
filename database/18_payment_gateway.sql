@@ -45,6 +45,15 @@ BEGIN
       EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I', item[1], item[2], item[3]);
     END IF;
   END LOOP;
+  -- Bảng đổi tên từ cổng cũ: mọi dòng đang có là của cổng cũ ('apipay'); dòng mới mặc định 'pay2s' (đặt ở dưới).
+  -- Phải gán trước khi dọn dữ liệu và trước chỉ mục nội dung duy nhất của Pay2S (cổng cũ dùng lại nội dung khi tạo lại QR).
+  FOREACH item SLICE 1 IN ARRAY ARRAY[['gateway_orders'],['gateway_events']]
+  LOOP
+    IF to_regclass('smartrent.' || item[1]) IS NOT NULL
+       AND NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='smartrent' AND table_name=item[1] AND column_name='provider') THEN
+      EXECUTE format('ALTER TABLE %I ADD COLUMN provider text NOT NULL DEFAULT %L', item[1], 'apipay');
+    END IF;
+  END LOOP;
 END $$;
 
 ALTER INDEX IF EXISTS apipay_requests_invoice_idx RENAME TO gateway_orders_invoice_idx;
@@ -58,7 +67,7 @@ CREATE TABLE IF NOT EXISTS gateway_orders (
   provider text NOT NULL DEFAULT 'pay2s',
   invoice_id uuid NOT NULL REFERENCES invoices(id),
   user_id uuid NOT NULL REFERENCES users(id),
-  bank_key text NOT NULL,                       -- partnerCode:bank_id:số tài khoản nhận
+  bank_key text NOT NULL,                       -- partnerCode:bank_id:số tài khoản@tên miền IPN
   amount numeric(16,0) NOT NULL,
   content text NOT NULL,                        -- orderInfo = nội dung chuyển khoản
   state text NOT NULL,
@@ -151,7 +160,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS invoices_transfer_content_unique ON invoices(u
 COMMENT ON TABLE gateway_orders IS 'Đơn thanh toán/QR đã tạo ở Pay2S cho hóa đơn. Không lưu khóa API.';
 COMMENT ON TABLE gateway_events IS 'IPN Pay2S đã xác minh chữ ký; event_key duy nhất chống thu trùng. Worker ghi sổ payments cùng transaction.';
 COMMENT ON COLUMN gateway_orders.content IS 'Nội dung chuyển khoản (orderInfo), duy nhất mỗi đơn: mã hóa đơn bỏ gạch + hậu tố ngẫu nhiên.';
-COMMENT ON COLUMN gateway_orders.bank_key IS 'Tài khoản nhận tiền: partnerCode:bank_id:số tài khoản. Đổi tài khoản thì không dùng lại QR cũ.';
+COMMENT ON COLUMN gateway_orders.bank_key IS 'Tài khoản nhận tiền và nơi nhận IPN: partnerCode:bank_id:số tài khoản@tên miền IPN. Đổi thì không dùng lại QR cũ.';
 COMMENT ON COLUMN gateway_events.event_key IS 'P2S-transId-resultCode (orderId thay transId khi đơn bị hủy).';
 
 DO $$ BEGIN

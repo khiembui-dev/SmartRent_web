@@ -40,8 +40,10 @@ public sealed class Pay2SOptions
         && SafeUrl(EffectiveReturnBase, httpsOnly: true, requiredPath: null)
         && Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var api) && api.Scheme == "https" && IsPay2SHost(api.Host);
 
-    /// <summary>Tài khoản nhận tiền hiện tại. Đổi đối tác/ngân hàng/số tài khoản thì không dùng lại QR cũ.</summary>
-    public string BankKey => PartnerCode + ":" + BankId + ":" + AccountNumber;
+    /// <summary>Tài khoản nhận tiền + nơi nhận IPN. Đổi đối tác/ngân hàng/số tài khoản hoặc tên miền IPN (tunnel local đổi mỗi
+    /// lần chạy) thì không dùng lại QR cũ: đơn cũ sẽ báo kết quả về địa chỉ không còn nhận, nên tạo đơn mới và hủy đơn cũ.</summary>
+    public string BankKey => PartnerCode + ":" + BankId + ":" + AccountNumber
+        + "@" + (Uri.TryCreate(IpnUrl, UriKind.Absolute, out var ipn) ? ipn.Host : "");
 
     public string EffectiveReturnBase => !string.IsNullOrWhiteSpace(ReturnBaseUrl)
         ? ReturnBaseUrl.TrimEnd('/')

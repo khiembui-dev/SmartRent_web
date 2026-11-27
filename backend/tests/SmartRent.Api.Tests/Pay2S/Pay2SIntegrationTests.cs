@@ -61,7 +61,7 @@ public class Pay2SIntegrationTests
         public Task<bool> CancelAsync(string orderId, CancellationToken ct) => Task.FromResult(false);
     }
 
-    private static PortalPay2SController Portal(Pay2SStore store, IPay2SClient client, Guid user) => new(Pay2STests.Options, store, client)
+    private static PortalPay2SController Portal(Pay2SStore store, IPay2SClient client, Guid user, Pay2SOptions? options = null) => new(options ?? Pay2STests.Options, store, client)
     { ControllerContext = new() { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.ToString()), new Claim(ClaimTypes.Role, "user")], "test")) } } };
     private static JsonObject Body(IActionResult result) => Assert.IsType<JsonObject>(Assert.IsType<OkObjectResult>(result).Value);
     private static async Task Drain(Pay2SStore store) { for (var n = 0; n < 30 && await store.ProcessOneAsync(default); n++) { } }
@@ -183,6 +183,20 @@ public class Pay2SIntegrationTests
         Assert.Equal("cancelled", await Sql(db, "select state from gateway_orders where id=$1", Guid.Parse(first["id"]!.ToString())));
         await Ipn(store, Pay2STests.IpnBody(Pay2STests.Options, OrderRef(second), 50000, 0, "T" + Guid.NewGuid().ToString("N"))); await Drain(store);
         Assert.Equal("paid", await Sql(db, "select payment_status from v_invoice_balances where id=$1", f.Invoice));
+    }
+
+    [Pay2SDatabaseFact]
+    public async Task NewIpnHostCreatesNewOrderAndCancelsTheOldOne()
+    {
+        // Tunnel local đổi địa chỉ mỗi lần chạy: đơn cũ báo IPN về địa chỉ chết nên không được dùng lại.
+        await using var db = Db(); var f = await Invoice(db); var client = new FakeClient();
+        var first = Body(await Portal(new Pay2SStore(db, Pay2STests.Options), client, f.User).Create(f.Invoice, default))["request"]!;
+        var moved = Pay2STests.Options; moved.IpnUrl = "https://tunnel-two.example.com/api/v1/pay2s/ipn";
+        var second = Body(await Portal(new Pay2SStore(db, moved), client, f.User, moved).Create(f.Invoice, default))["request"]!;
+        Assert.NotEqual(first["id"]!.ToString(), second["id"]!.ToString());
+        Assert.Equal(new[] { OrderRef(first) }, client.Cancelled);
+        Assert.Equal("cancelled", await Sql(db, "select state from gateway_orders where id=$1", Guid.Parse(first["id"]!.ToString())));
+        Assert.EndsWith("@tunnel-two.example.com", await Sql(db, "select bank_key from gateway_orders where id=$1", Guid.Parse(second["id"]!.ToString())));
     }
 
     [Pay2SDatabaseFact]

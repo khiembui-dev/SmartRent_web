@@ -23,6 +23,8 @@ Hai placeholder `demo/room.jpg` và `demo/signed.pdf` của bộ dữ liệu cũ
 
 Từ 28/11/2026 thanh toán tự động chuyển sang **Pay2S**: IPN ở **https://hhmkk.id.vn/api/v1/pay2s/ipn**, khóa và tài khoản nhận tiền nằm trong mục `Pay2S` của `appsettings.Production.json`. Thứ tự chuyển đổi (backup → migration 18 → cấu hình → deploy → thử hóa đơn nhỏ → tắt webhook ApiPay cũ) xem [Pay2S](PAY2S.md#server).
 
+**Đã chuyển 28/11/2026** (release `20261127T184740Z-a23eb2bd`): backup trước migration, migration 18 (dọn 4 đơn QR cũ không gắn tiền, phiếu thu giữ nguyên), gộp `Pay2S` + `ReverseProxy` vào cấu hình, xóa `apipay.env`. Sau deploy: API/web healthy, IPN không ký trả 401 (Pay2S sẵn sàng, HTTPS qua proxy tin cậy), webhook ApiPay cũ 404; 17 trang công khai/khách/admin không lỗi trên Chrome, Edge, Firefox, WebKit (Safari), iPhone và Android giả lập. Release trước `20261127T063759Z-a7546325` được giữ để quay lui.
+
 Pay2S gửi kết quả về `ipnUrl` của từng đơn nên có thể thử thanh toán thật ở máy local (tunnel HTTPS riêng) mà không ảnh hưởng production. Khóa chỉ ở User Secrets/cấu hình server, không trong Git.
 
 **Database local và database VPS độc lập.** Thêm/sửa dữ liệu local sau deploy không tự đồng bộ lên website. Các cập nhật nghiệp vụ trên website được lưu trong PostgreSQL VPS.

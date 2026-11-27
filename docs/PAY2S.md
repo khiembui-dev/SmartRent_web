@@ -83,7 +83,7 @@ Thứ tự chuyển production từ ApiPay sang Pay2S:
 
 1. Sao lưu database (`deploy/backup.sh`).
 2. Chạy migration: `psql -v ON_ERROR_STOP=1 -f database/18_payment_gateway.sql` (đổi tên bảng cũ, dọn đơn/QR cũ không gắn tiền, phiếu thu giữ nguyên; chạy lại an toàn).
-3. Tạo lại cấu hình server bằng `prepare_server_config.py`, cập nhật `/opt/smartrent/secrets/appsettings.Production.json`, deploy bản mới.
+3. Gộp mục `Pay2S` (khóa từ User Secrets, `Enabled=true`, `IpnUrl`/`ReturnBaseUrl` của domain) và `ReverseProxy:TrustedProxies` (IP Caddy `172.30.77.10,::ffff:172.30.77.10`) vào `/opt/smartrent/secrets/appsettings.Production.json`, giữ owner 1654 và quyền 600. Không chạy lại `prepare_server_config.py` trên server đang dùng (ghi đè cấu hình SMTP/AI riêng). Build image release mới, đổi `RELEASE_TAG` + symlink `current`, `compose.sh up -d --no-build`.
 4. Thử một hóa đơn nhỏ: QR hiện, chuyển khoản, hóa đơn tự sang *Đã thanh toán*.
 5. Trên dashboard ApiPay, tắt hoặc xóa webhook `https://hhmkk.id.vn/api/v1/apipay/webhook` (endpoint này đã gỡ, sẽ trả 404).
 

@@ -2,9 +2,8 @@
 \ir /smartrent-database/01_schema.sql
 \ir /smartrent-database/02_rules.sql
 \ir /smartrent-database/03_seed.sql
-\ir /smartrent-database/14_apipay.sql
 \ir /smartrent-database/15_same_day_checkout.sql
-\ir /smartrent-database/16_apipay_invoice_content.sql
+\ir /smartrent-database/18_payment_gateway.sql
 -- Không tự nạp tài khoản/dữ liệu demo.
 \getenv app_password SMARTRENT_APP_PASSWORD
 BEGIN;

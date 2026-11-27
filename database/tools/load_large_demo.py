@@ -97,4 +97,4 @@ if delta != expected and any(delta.values()):
 print("Inserted: " + json.dumps(delta, ensure_ascii=False))
 print("Current totals: " + json.dumps(after, ensure_ascii=False))
 print("Demo login: demo001@smartrent.example.test")
-print("Only demo cash ledger entries were inserted; no ApiPay requests, bank transactions or email messages were sent.")
+print("Only demo cash ledger entries were inserted; no payment gateway orders, bank transactions or email messages were sent.")

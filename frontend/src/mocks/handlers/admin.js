@@ -66,10 +66,10 @@ function tenantCanSee(ctx, file) {
 }
 
 export default function register(r) {
-  r.get('/api/v1/admin/apipay/events', () => ({ items: [], page: 1, pageSize: 25, totalItems: 0, totalPages: 0 }), { perm: 'settings.manage' });
-  r.post('/api/v1/admin/apipay/events/:transactionId/retry', () => fail(503, 'payment_unavailable', 'ApiPay chỉ hoạt động với backend thật.'), { perm: 'settings.manage' });
-  r.post('/api/v1/admin/apipay/events/:transactionId/reconcile', () => fail(503, 'payment_unavailable', 'ApiPay chỉ hoạt động với backend thật.'), { perm: 'settings.manage' });
-  r.post('/api/v1/admin/apipay/events/:transactionId/ignore', () => fail(503, 'payment_unavailable', 'ApiPay chỉ hoạt động với backend thật.'), { perm: 'settings.manage' });
+  r.get('/api/v1/admin/payment-events', () => ({ items: [], page: 1, pageSize: 25, totalItems: 0, totalPages: 0 }), { perm: 'settings.manage' });
+  r.post('/api/v1/admin/payment-events/:eventKey/retry', () => fail(503, 'payment_unavailable', 'Pay2S chỉ hoạt động với backend thật.'), { perm: 'settings.manage' });
+  r.post('/api/v1/admin/payment-events/:eventKey/reconcile', () => fail(503, 'payment_unavailable', 'Pay2S chỉ hoạt động với backend thật.'), { perm: 'settings.manage' });
+  r.post('/api/v1/admin/payment-events/:eventKey/ignore', () => fail(503, 'payment_unavailable', 'Pay2S chỉ hoạt động với backend thật.'), { perm: 'settings.manage' });
   // ---------------------------------------------------------------- cấu hình
   const scheduleOf = (ctx) => {
     const { meterReadingDay, invoiceCreateDay, reminderEnabled } = ctx.db.orgSettings.find((s) => s.organizationId === ctx.organizationId);

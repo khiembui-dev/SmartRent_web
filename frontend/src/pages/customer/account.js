@@ -46,6 +46,7 @@ function heroStats(profile) {
   if (profile.residenceStatus !== undefined) {
     tiles.push(room
       ? html`<div><dt>${icon('door-open')} Phòng của bạn</dt><dd>${room.code}</dd>
+        ${profile.currentTenancy.rentPaid?.paidThrough ? html`<span>Đã đóng tiền đến ${formatDate(profile.currentTenancy.rentPaid.paidThrough)}</span>` : ''}
         ${profile.currentTenancy.status === 'active'
           ? html`<a href="${link(`/my-room?tenancy=${encodeURIComponent(profile.currentTenancy.id)}`)}">${room.propertyName || 'Xem phòng'} ${icon('arrow-right')}</a>`
           : html`<span>${room.propertyName}</span>`}</div>`

@@ -124,6 +124,18 @@ public sealed class ContractsController(NpgsqlDataSource db) : BusinessControlle
 
 internal static class ContractSql
 {
+    // Tiền phòng đã đóng đến (ngày, tính cả ngày đó) của hợp đồng, dựa trên hóa đơn tiền phòng (periodic/final, không phải hóa đơn
+    // chỉ điện nước) đã phát hành. Còn hóa đơn chưa trả đủ thì dừng ở ngày trước kỳ chưa trả sớm nhất; trả hết thì là ngày cuối kỳ gần nhất.
+    // Tự tăng ngay khi phiếu thu được ghi (thu tay hoặc Pay2S tự động). Không đổi thời hạn hợp đồng. null khi chưa kỳ nào được trả.
+    public static string RentPaid(string c) => $"""
+        (select jsonb_build_object('paidThrough',pt.until-1,'daysLeft',pt.until-current_date)
+         from (select coalesce(
+             (select min(i.service_from) from invoices i join v_invoice_balances b on b.id=i.id where i.contract_id={c}.id and i.status='issued'
+                and i.kind in ('periodic','final') and not i.metered_only and b.outstanding_amount>0),
+             (select max(i.service_to) from invoices i where i.contract_id={c}.id and i.status='issued' and i.kind in ('periodic','final') and not i.metered_only)) as until) pt
+         where pt.until>(select min(i.service_from) from invoices i where i.contract_id={c}.id and i.status='issued' and i.kind in ('periodic','final') and not i.metered_only))
+        """;
+
     // Correlated subqueries also work in UPDATE ... RETURNING, where u/r/p aliases do not exist.
     public static string Json(string c, bool detail = false) => $"""
         (select jsonb_build_object(
@@ -133,7 +145,7 @@ internal static class ContractSql
             when {c}.status='active' then 'active' when {c}.status='planned' then 'signed' else 'draft' end,
           'invoiceDay',({c}.versions->-1->>'invoiceDay')::int,'tenancyStatus',{c}.status,'onboardingMode',{c}.onboarding_mode,
           'startsOn',{c}.starts_on,'effectiveFrom',{c}.starts_on,'endsOn',{c}.ends_on,'displayEndOn',{c}.ends_on-1,
-          'daysLeft',{c}.ends_on-current_date,'expiring',({c}.status='active' and {c}.ends_on between current_date and current_date+30),
+          'daysLeft',{c}.ends_on-current_date,'rentPaid',{RentPaid(c)},'expiring',({c}.status='active' and {c}.ends_on between current_date and current_date+30),
           'stillOccupiedAfterExpiry',({c}.status='active' and {c}.ends_on<=current_date),
           'moveInOn',{c}.move_in_on,'moveOutOn',{c}.move_out_on,'requiredDeposit',{c}.required_deposit,
           'archivedAt',{c}.archived_at,'rent',coalesce((select (rate->>'unitPrice')::numeric from jsonb_array_elements(coalesce((select v->'rates' from jsonb_array_elements({c}.versions) v where nullif(v->>'signedAt','') is not null and (v->>'effectiveFrom')::date<=current_date order by (v->>'versionNo')::int desc limit 1),'[]')) rate where rate->>'category'='rent' and rate->>'effectiveTo' is null limit 1),0),

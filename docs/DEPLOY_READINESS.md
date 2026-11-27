@@ -60,10 +60,10 @@ Việc xử lý scheme/IP sau reverse proxy theo
   gọi các route này. SMTP cho quên mật khẩu/mời khách hiện lấy từ cấu hình server.
   Cần loại các API cũ khỏi tài liệu công khai hoặc triển khai nếu muốn quản trị SMTP
   bằng giao diện; không mô tả chúng là chức năng đã hoạt động.
-- Thanh toán ApiPay đã có QR, webhook HMAC, inbox bền vững và worker ghi sổ thu
-  (13/11/2026). Trước khi nhận tiền thật phải cấu hình khóa server, webhook HTTPS
-  trên dashboard và thử delivery thực tế; xem [ApiPay](APIPAY.md).
-  Phiếu thu thủ công vẫn dùng cho đối soát ngoại lệ; sandbox/liveTest không thu vào hóa đơn thật.
+- Thanh toán Pay2S (thay ApiPay từ 28/11/2026) có QR, IPN ký HMAC-SHA256, inbox bền vững và worker ghi sổ thu.
+  Trước khi nhận tiền thật phải chạy migration 18, cấu hình khóa Pay2S trên server và thử một hóa đơn nhỏ;
+  xem [Pay2S](PAY2S.md).
+  Phiếu thu thủ công vẫn dùng cho đối soát ngoại lệ; phản hồi demo của Pay2S bị từ chối khi không bật Sandbox.
 - Nhắc tính tiền hiện hiển thị trên Tổng quan theo ngày trong Cài đặt. Chưa có
   worker tự gửi email/SMS hoặc tự tạo hóa đơn theo lịch. Giao diện hiện đã ghi rõ
   là nhắc trên Tổng quan.

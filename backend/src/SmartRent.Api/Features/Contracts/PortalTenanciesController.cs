@@ -43,7 +43,9 @@ public sealed class PortalTenanciesController(NpgsqlDataSource db) : BusinessCon
                 ["requiredDeposit"] = finance ? Copy(detail["requiredDeposit"]) : null,
                 ["depositHeld"] = finance ? Copy(detail["depositHeld"]) : null,
                 ["rent"] = finance ? Copy(detail["rent"]) : null,
-                ["contract"] = hasContract ? new JsonObject { ["id"] = raw.Id("id"), ["code"] = raw.Text("code"), ["status"] = detail.Text("status"), ["displayEndOn"] = Copy(detail["displayEndOn"]), ["daysLeft"] = Copy(detail["daysLeft"]) } : null
+                ["contract"] = hasContract ? new JsonObject { ["id"] = raw.Id("id"), ["code"] = raw.Text("code"), ["status"] = detail.Text("status"), ["displayEndOn"] = Copy(detail["displayEndOn"]), ["daysLeft"] = Copy(detail["daysLeft"]),
+                    // Mốc tiền phòng đã đóng là thông tin tài chính: chỉ người đại diện (người trả hóa đơn) thấy.
+                    ["rentPaid"] = finance ? Copy(detail["rentPaid"]) : null } : null
             });
         }
         return result;

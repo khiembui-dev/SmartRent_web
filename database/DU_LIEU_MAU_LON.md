@@ -23,7 +23,7 @@ Tài khoản khách mẫu:
 - `demo001` đến `demo030` là người đại diện của 30 hợp đồng. `demo031` đến `demo060` là người ở cùng. Các khách còn lại chưa có hợp đồng để thử tìm kiếm, đặt lịch hoặc lập hợp đồng mới.
 - Một số hồ sơ cố ý không có ngày sinh để kiểm tra luồng lập hợp đồng cho khách thiếu ngày sinh.
 
-Các địa chỉ và số điện thoại là thông tin minh họa; tên/mã tỉnh và phường lấy từ danh mục hành chính đang dùng trong source. Không gửi email, không tạo payment request hoặc giao dịch ApiPay khi nạp bộ dữ liệu.
+Các địa chỉ và số điện thoại là thông tin minh họa; tên/mã tỉnh và phường lấy từ danh mục hành chính đang dùng trong source. Không gửi email, không tạo đơn hoặc giao dịch ở cổng thanh toán (Pay2S) khi nạp bộ dữ liệu.
 
 ## Tình huống có sẵn
 

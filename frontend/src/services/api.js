@@ -191,10 +191,11 @@ export const metersApi = {
 };
 
 export const invoicesApi = {
-  bankEvents: (page = 1) => http.get('/api/v1/admin/apipay/events', { page }),
-  retryBankEvent: (transactionId) => http.post(`/api/v1/admin/apipay/events/${id(transactionId)}/retry`, {}),
-  reconcileBankEvent: (transactionId, paymentId) => http.post(`/api/v1/admin/apipay/events/${id(transactionId)}/reconcile`, { paymentId }),
-  ignoreBankEvent: (transactionId, reason) => http.post(`/api/v1/admin/apipay/events/${id(transactionId)}/ignore`, { reason }),
+  // Đối soát thanh toán tự động (Pay2S): khoản IPN chưa tự phân bổ được vào hóa đơn.
+  bankEvents: (page = 1) => http.get('/api/v1/admin/payment-events', { page }),
+  retryBankEvent: (eventKey) => http.post(`/api/v1/admin/payment-events/${id(eventKey)}/retry`, {}),
+  reconcileBankEvent: (eventKey, paymentId) => http.post(`/api/v1/admin/payment-events/${id(eventKey)}/reconcile`, { paymentId }),
+  ignoreBankEvent: (eventKey, reason) => http.post(`/api/v1/admin/payment-events/${id(eventKey)}/ignore`, { reason }),
   list: (query, options) => http.get('/api/v1/invoices', query, options),
   get: (invoiceId) => http.get(`/api/v1/invoices/${id(invoiceId)}`),
   createDraft: (body, key) => http.post('/api/v1/invoices/drafts', body, withKey(key)),
@@ -290,8 +291,8 @@ export const portalApi = {
   myRoom: (tenancyId, options) => http.get(`/api/v1/portal/tenancies/${id(tenancyId)}`, { includeRoom: true }, options),
   invoices: (query, options) => http.get('/api/v1/portal/invoices', query, options),
   invoice: (invoiceId, options) => http.get(`/api/v1/portal/invoices/${id(invoiceId)}`, undefined, options),
-  paymentRequest: (invoiceId, options) => http.get(`/api/v1/portal/apipay/invoices/${id(invoiceId)}/payment-request`, undefined, options),
-  createPaymentRequest: (invoiceId, options) => http.post(`/api/v1/portal/apipay/invoices/${id(invoiceId)}/payment-request`, {}, { timeoutMs: 25000, ...options }),
+  paymentRequest: (invoiceId, options) => http.get(`/api/v1/portal/pay2s/invoices/${id(invoiceId)}/payment-request`, undefined, options),
+  createPaymentRequest: (invoiceId, options) => http.post(`/api/v1/portal/pay2s/invoices/${id(invoiceId)}/payment-request`, {}, { timeoutMs: 25000, ...options }),
   payments: (query, options) => http.get('/api/v1/portal/payments', query, options),
   reportPayment: (body, key) => http.post('/api/v1/portal/payments', body, withKey(key)),
   tickets: (query, options) => http.get('/api/v1/portal/tickets', query, options),

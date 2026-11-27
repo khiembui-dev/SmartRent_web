@@ -42,4 +42,4 @@ done
 [[ "$state" == healthy ]] || { echo 'API did not become ready. Inspect private server logs.'; exit 1; }
 bash "$root/current/deploy/install-services.sh"
 bash "$compose" ps
-echo 'Production containers started. Verify public HTTPS and the ApiPay webhook before payment cutover.'
+echo 'Production containers started. Verify public HTTPS and a Pay2S test order (IPN) before payment cutover.'

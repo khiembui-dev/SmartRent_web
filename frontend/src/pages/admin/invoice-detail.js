@@ -1,6 +1,6 @@
 // Chi tiết hóa đơn: bản in cho khách và khu xử lý thanh toán thủ công.
 // Trạng thái không sửa tay: thanh toán tạo khoản thu đã xác nhận, hoàn tác tạo dòng đảo, hủy cần lý do.
-// Chuyển khoản qua QR ApiPay được máy chủ tự ghi nhận khi ngân hàng báo về (xem Features/ApiPay); khu này dành cho thu tay và đối soát.
+// Chuyển khoản qua QR Pay2S được máy chủ tự ghi nhận khi Pay2S báo kết quả (xem Features/Pay2S); khu này dành cho thu tay và đối soát.
 import { invoiceBadges } from '../../components/admin-kit.js';
 import { confirmDialog, reasonDialog, runAction, toast } from '../../components/dialogs.js';
 import { formModal } from '../../components/modal.js';

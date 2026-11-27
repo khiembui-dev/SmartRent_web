@@ -12,6 +12,12 @@ import { loadStay, noRoomPanel, pageHead } from './common.js';
 const REQUEST_LABEL = { renewal: 'Ngày muốn gia hạn đến', checkout: 'Ngày dự kiến trả phòng', transfer: 'Ngày muốn chuyển' };
 const METERS = { electricity: ['Chỉ số điện đầu vào', 'kWh'], water: ['Chỉ số nước đầu vào', 'm³'] };
 
+/** Mốc tiền phòng đã đóng: tự lùi về sau mỗi khi một hóa đơn tiền phòng được trả đủ (kể cả qua Pay2S). */
+function paidThroughText(rentPaid) {
+  if (!rentPaid?.paidThrough) return 'Chưa có kỳ nào được thanh toán';
+  return `${formatDate(rentPaid.paidThrough)}${rentPaid.daysLeft > 0 ? ` (còn ${rentPaid.daysLeft} ngày)` : ''}`;
+}
+
 function contractPaper(tenancy, version, contractCode) {
   const finance = tenancy.financeVisible;
   const rates = (version?.rates || []).filter((r) => r.chargeType?.category !== 'rent' && !r.effectiveTo);
@@ -24,6 +30,7 @@ function contractPaper(tenancy, version, contractCode) {
       <div><dt>Trạng thái</dt><dd>${badge('contract', tenancy.contract.status)}</dd></div>
       <div><dt>Thời hạn</dt><dd>${version ? `${formatDate(version.effectiveFrom)} – ${formatDate(version.displayEndOn)}` : formatDate(tenancy.contract.displayEndOn)}</dd></div>
       ${tenancy.contract.daysLeft != null ? html`<div><dt>Còn lại</dt><dd>${tenancy.contract.daysLeft >= 0 ? `${tenancy.contract.daysLeft} ngày` : `Đã quá hạn ${-tenancy.contract.daysLeft} ngày`}</dd></div>` : ''}
+      ${finance ? html`<div><dt>Tiền phòng đã đóng đến</dt><dd>${paidThroughText(tenancy.contract.rentPaid)}</dd></div>` : ''}
       <div><dt>Bên thuê</dt><dd>${tenancy.representative?.fullName}</dd></div>
       <div><dt>Địa chỉ</dt><dd>${[tenancy.property.addressLine, tenancy.property.locality].filter(Boolean).join(', ')}</dd></div>
       ${version?.signedAt ? html`<div><dt>Ngày ký</dt><dd>${formatDate(version.signedAt.slice(0, 10))}</dd></div>` : ''}

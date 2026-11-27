@@ -3,7 +3,7 @@
 
 # SmartRent backend
 
-Thanh toán hóa đơn ApiPay: xem [hướng dẫn cấu hình và luồng xử lý](../docs/APIPAY.md). Khóa chỉ đọc từ env backend; không thêm vào `.env` gốc. Bộ cài hiện gồm 13 bảng nghiệp vụ + 2 bảng ApiPay.
+Thanh toán hóa đơn Pay2S: xem [luồng xử lý, cấu hình và kiểm thử](../docs/PAY2S.md). Khóa đọc từ mục `Pay2S` của User Secrets (local) hoặc `appsettings.Production.json` ngoài Git (server); không thêm vào `.env` gốc. Bộ cài hiện gồm 13 bảng nghiệp vụ + 2 bảng cổng thanh toán.
 
 ASP.NET Core kết nối PostgreSQL qua Npgsql. Đăng nhập, `/api/v1/me`, Dashboard và Ticket admin/khách đã gọi SQL thật. Ticket gồm ảnh private, trao đổi, ghi chú nội bộ, xử lý, xác nhận/mở lại và thông báo. Các trang Cơ sở, Phòng, tin đăng/tìm phòng, lịch xem, khách thuê, hợp đồng, tính tiền, hóa đơn, thanh toán và Cài đặt đã nối SQL. Frontend local chọn `mock` hoặc `api` qua `VITE_DATA_SOURCE`.
 

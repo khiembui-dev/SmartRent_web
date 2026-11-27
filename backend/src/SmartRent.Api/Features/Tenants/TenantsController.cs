@@ -194,7 +194,8 @@ public sealed class TenantsController(NpgsqlDataSource db, SmartRent.Api.Feature
             when exists(select 1 from contracts c where (c.user_id={u}.id or exists(select 1 from jsonb_array_elements(c.occupants) x where x->>'userId'={u}.id::text and x->>'leftOn' is null)) and c.status='planned') then 'planned'
             when exists(select 1 from contracts c where (c.user_id={u}.id or exists(select 1 from jsonb_array_elements(c.occupants) x where x->>'userId'={u}.id::text and x->>'leftOn' is null)) and c.status='ended') then 'former' else 'none' end,
           'currentTenancy',(select jsonb_build_object('id',c.id,'role',case when c.user_id={u}.id then 'representative' else 'resident' end,'status',c.status,
-            'room',jsonb_build_object('id',r.id,'code',r.code,'propertyName',p.name))
+            'room',jsonb_build_object('id',r.id,'code',r.code,'propertyName',p.name),
+            'rentPaid',case when c.user_id={u}.id then {Contracts.ContractSql.RentPaid("c")} end)
             from contracts c join rooms r on r.id=c.room_id join properties p on p.id=r.property_id
             where (c.user_id={u}.id or exists(select 1 from jsonb_array_elements(c.occupants) x where x->>'userId'={u}.id::text and x->>'leftOn' is null)) and c.status in ('active','planned') order by c.starts_on desc limit 1),
           'outstandingAmount',coalesce((select sum(b.outstanding_amount) from v_invoice_balances b join invoices i on i.id=b.id join contracts c on c.id=i.contract_id where c.user_id={u}.id),0),

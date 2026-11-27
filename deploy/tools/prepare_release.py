@@ -1,6 +1,6 @@
 """Prepare source + database/uploads snapshots in a private folder outside Git.
 
-The server SSH password and ApiPay secrets are never part of these source/data archives.
+The server SSH password and Pay2S keys are never part of these source/data archives.
 """
 import datetime
 import hashlib

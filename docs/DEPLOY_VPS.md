@@ -21,9 +21,9 @@ Hai placeholder `demo/room.jpg` và `demo/signed.pdf` của bộ dữ liệu cũ
 
 ## Banking và dữ liệu local
 
-Webhook ApiPay hiện ở **https://hhmkk.id.vn/api/v1/apipay/webhook**. Đã xác minh webhook ACTIVE đúng ngân hàng, signed sandbox trả 200 ignored, chữ ký thiếu trả 401. VPS đã tạo/tái sử dụng QR thật với nội dung `HD00000093`; ảnh QR hiển thị được trong trình duyệt. Không thực hiện chuyển tiền thật hoặc tự đánh dấu hóa đơn đã trả.
+Từ 28/11/2026 thanh toán tự động chuyển sang **Pay2S**: IPN ở **https://hhmkk.id.vn/api/v1/pay2s/ipn**, khóa và tài khoản nhận tiền nằm trong mục `Pay2S` của `appsettings.Production.json`. Thứ tự chuyển đổi (backup → migration 18 → cấu hình → deploy → thử hóa đơn nhỏ → tắt webhook ApiPay cũ) xem [Pay2S](PAY2S.md#server).
 
-Banking thật chỉ hoạt động ở VPS. API local đã được khởi động lại với ApiPay tắt, tunnel cũ đã dừng; launcher ApiPay local có guard để không đổi webhook production về localhost ngoài ý muốn. Khóa vẫn ở cấu hình riêng, không trong Git. Muốn thử banking local cần cấu hình tài khoản/ngân hàng riêng hoặc cơ chế sandbox riêng, tránh mã hóa đơn giống nhau giữa các database.
+Pay2S gửi kết quả về `ipnUrl` của từng đơn nên có thể thử thanh toán thật ở máy local (tunnel HTTPS riêng) mà không ảnh hưởng production. Khóa chỉ ở User Secrets/cấu hình server, không trong Git.
 
 **Database local và database VPS độc lập.** Thêm/sửa dữ liệu local sau deploy không tự đồng bộ lên website. Các cập nhật nghiệp vụ trên website được lưu trong PostgreSQL VPS.
 
@@ -40,8 +40,7 @@ Banking thật chỉ hoạt động ở VPS. API local đã được khởi đ�
 |---|---|
 | `/opt/smartrent/current` | Symlink tới source release đang chạy |
 | `/opt/smartrent/releases/20261113T184645Z` | Release đầu tiên, sau đó đã cập nhật các sửa lỗi kiểm tra production |
-| `/opt/smartrent/secrets/appsettings.Production.json` | Connection string, cấu hình AI/email, logging, Data Protection |
-| `/opt/smartrent/secrets/apipay.env` | Khóa ApiPay, webhook secret và proxy tin cậy |
+| `/opt/smartrent/secrets/appsettings.Production.json` | Connection string, cấu hình AI/email, khóa Pay2S, proxy tin cậy, logging, Data Protection |
 | `/opt/smartrent/secrets/db.env` | Tài khoản superuser dùng bởi container PostgreSQL |
 | `/opt/smartrent/secrets/stack.env` | Domain và image tag release |
 | `/opt/smartrent/backups` | Backup riêng tư, quyền root; không nằm trong web root |

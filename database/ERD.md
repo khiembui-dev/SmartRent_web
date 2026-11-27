@@ -1,14 +1,14 @@
-# Sơ đồ database — 13 bảng nghiệp vụ + 2 bảng ApiPay
+# Sơ đồ database — 13 bảng nghiệp vụ + 2 bảng cổng thanh toán
 
 ```mermaid
 erDiagram
-  users ||--o{ apipay_requests : requests
-  invoices ||--o{ apipay_requests : payment_requests
-  apipay_requests |o--o{ apipay_events : matches
-  payments |o--o| apipay_events : records
+  users ||--o{ gateway_orders : orders
+  invoices ||--o{ gateway_orders : payment_orders
+  gateway_orders |o--o{ gateway_events : notifications
+  payments |o--o| gateway_events : records
 ```
 
-`apipay_requests` lưu mã nội dung/QR cho hóa đơn; `apipay_events` lưu webhook đã xác minh, khóa duy nhất `transaction_id`. Chỉ worker đối soát thành công mới ghi `payments`. Chi tiết schema và trạng thái: [`14_apipay.sql`](14_apipay.sql), [hướng dẫn ApiPay](../docs/APIPAY.md). Các sơ đồ bên dưới mô tả 13 bảng nghiệp vụ giữ nguyên.
+`gateway_orders` lưu đơn/QR Pay2S của hóa đơn; `gateway_events` lưu IPN đã xác minh, khóa duy nhất `event_key`. Chỉ worker đối soát thành công mới ghi `payments`. Chi tiết schema: [`18_payment_gateway.sql`](18_payment_gateway.sql), [hướng dẫn Pay2S](../docs/PAY2S.md). Các sơ đồ bên dưới mô tả 13 bảng nghiệp vụ giữ nguyên.
 
 Một admin và các user. Dữ liệu lặp đã gộp thành JSONB trong bảng chính; xem JSON_DATA.md để biết cấu trúc. Đường nối dưới đây là khóa ngoại cột; các ID bên trong JSONB được trigger kiểm tra, không phải khóa ngoại tự động của PostgreSQL.
 

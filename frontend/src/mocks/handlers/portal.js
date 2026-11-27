@@ -260,14 +260,14 @@ export default function register(r) {
     return listResponse(all, ctx.query, { defaultSort: '-receivedAt', sortable: ['receivedAt', 'amount'], filter: (p) => !ctx.query.status || p.status === ctx.query.status });
   }, { auth: 'customer' });
 
-  // Mock không giả lập thu tiền thật. ApiPay chỉ chạy qua backend có secret và webhook đã xác minh.
-  r.get('/api/v1/portal/apipay/invoices/:id/payment-request', (ctx) => {
+  // Mock không giả lập thu tiền thật. Pay2S chỉ chạy qua backend có khóa và IPN đã xác minh chữ ký.
+  r.get('/api/v1/portal/pay2s/invoices/:id/payment-request', (ctx) => {
     const inv = invoiceDetail(ctx.db, myInvoice(ctx, ctx.params.id), ctx.today);
     return { available: false, request: null, review: false, creating: false, paymentStatus: inv.paymentStatus, outstandingAmount: inv.outstandingAmount };
   }, { auth: 'customer' });
-  r.post('/api/v1/portal/apipay/invoices/:id/payment-request', (ctx) => {
+  r.post('/api/v1/portal/pay2s/invoices/:id/payment-request', (ctx) => {
     myInvoice(ctx, ctx.params.id);
-    fail(503, 'payment_unavailable', 'ApiPay chỉ hoạt động với backend thật.');
+    fail(503, 'payment_unavailable', 'Pay2S chỉ hoạt động với backend thật.');
   }, { auth: 'customer' });
 
   // Báo chuyển khoản: tạo khoản "chờ xác minh"; KHÔNG cộng vào đã thu cho tới khi quản lý xác nhận.

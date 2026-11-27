@@ -59,8 +59,8 @@ const vacantListings = (db, today) => publishedListings(db).filter((l) => availa
 export const findPublishedListing = (db, slug) => publishedListings(db).find((l) => l.slug === slug);
 
 export default function register(r) {
-  // Webhook ngân hàng chỉ có trên server, mock không nhận hoặc xác nhận tiền.
-  r.post('/api/v1/apipay/webhook', () => fail(503, 'payment_unavailable', 'Webhook chỉ hoạt động trên backend.'), { auth: 'public' });
+  // IPN Pay2S chỉ có trên server, mock không nhận hoặc xác nhận tiền.
+  r.post('/api/v1/pay2s/ipn', () => fail(503, 'payment_unavailable', 'IPN chỉ hoạt động trên backend.'), { auth: 'public' });
   // Cùng danh mục với API thật; chỉ tải khi dùng endpoint trong chế độ mock.
   r.get('/api/v1/public/administrative-units', async () => structuredClone((await import('../../../../backend/src/SmartRent.Api/Data/Reference/vietnam-addresses.json', { with: { type: 'json' } })).default), { auth: 'public' });
   r.get('/api/v1/public/filters', (ctx) => {

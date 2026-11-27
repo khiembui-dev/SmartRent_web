@@ -1,4 +1,4 @@
-"""Write private server config outside Git. ApiPay keys must already be in the process environment."""
+"""Write private server config outside Git. Chatbot and Pay2S keys are copied from this machine's .NET User Secrets."""
 import json
 import os
 import pathlib
@@ -15,23 +15,31 @@ else:
     state_file.write_text(json.dumps(passwords), encoding="utf-8")
 user_secrets = json.loads((pathlib.Path(os.environ["APPDATA"]) / "Microsoft/UserSecrets/smartrent-api/secrets.json").read_text(encoding="utf-8-sig"))
 chatbot = {k.split(":", 1)[1]: v for k, v in user_secrets.items() if k.startswith("Chatbot:")}
+# Pay2S: khóa và tài khoản nhận tiền lấy từ User Secrets (backend/configure-pay2s-local.ps1); URL và chế độ do production quyết định.
+pay2s = {k.split(":", 1)[1]: v for k, v in user_secrets.items() if k.startswith("Pay2S:")}
+missing = [k for k in ("PartnerCode", "AccessKey", "SecretKey", "BankId", "AccountNumber") if not pay2s.get(k)]
+if missing:
+    raise SystemExit("Pay2S user secrets missing: " + ", ".join(missing) + ". Run backend/configure-pay2s-local.ps1 first.")
+if str(pay2s.get("Sandbox", "false")).lower() == "true":
+    raise SystemExit("Pay2S user secrets are sandbox keys; configure production keys before preparing the server.")
+pay2s = {k: v for k, v in pay2s.items() if k in ("PartnerCode", "AccessKey", "SecretKey", "BankId", "AccountNumber", "PartnerName")}
+pay2s.update(Enabled=True, Sandbox=False, IpnUrl="https://hhmkk.id.vn/api/v1/pay2s/ipn", ReturnBaseUrl="https://hhmkk.id.vn", IpnListenerPort=0)
 config = {
     "ConnectionStrings": {"SmartRent": "Host=db;Port=5432;Database=smartrent;Username=smartrent_app;Password=" + passwords["app"] + ";SearchPath=smartrent,public;Maximum Pool Size=50;Timeout=15;Command Timeout=30"},
     "AllowedHosts": "hhmkk.id.vn;localhost;127.0.0.1",
     "DataProtection": {"KeysPath": "/app/App_Data/keys"},
     "Email": {"FrontendUrl": "https://hhmkk.id.vn", "From": "noreply@hhmkk.id.vn", "UsePickup": False},
     "Chatbot": chatbot,
+    "Pay2S": pay2s,
+    # Caddy trong mạng Docker riêng; chỉ proxy này được tin X-Forwarded-For/Proto (rate limit, IPN HTTPS).
+    "ReverseProxy": {"TrustedProxies": "172.30.77.10,::ffff:172.30.77.10"},
     "Logging": {"LogLevel": {"Default": "Information", "Microsoft.AspNetCore": "Warning",
                              "Microsoft.EntityFrameworkCore.Database.Command": "Warning", "System.Net.Http.HttpClient": "Warning"}}
 }
 (folder / "appsettings.Production.json").write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
 (folder / "db.env").write_text("POSTGRES_DB=smartrent\nPOSTGRES_USER=postgres\nPOSTGRES_PASSWORD=" + passwords["postgres"] + "\n", encoding="utf-8")
-env = {key: os.environ[key] for key in ("APIPAY_ACCESS_KEY", "APIPAY_SECRET_KEY", "APIPAY_WEBHOOK_SECRET", "APIPAY_BANK_PUBLIC_ID")}
-env.update(APIPAY_ENABLED="true", APIPAY_WEBHOOK_URL="https://hhmkk.id.vn/api/v1/apipay/webhook",
-           APIPAY_TRUSTED_PROXIES="172.30.77.10,::ffff:172.30.77.10")
-if any("\n" in value or "\r" in value for value in env.values()):
-    raise SystemExit("Multiline environment values are not supported.")
-(folder / "apipay.env").write_text("".join(key + "=" + value + "\n" for key, value in env.items()), encoding="utf-8")
+# ApiPay đã bỏ (Pay2S thay thế): không còn tạo apipay.env; xóa bản cũ nếu còn trong thư mục cấu hình riêng.
+(folder / "apipay.env").unlink(missing_ok=True)
 manifest = json.loads((private / "release.json").read_text())
 (folder / "stack.env").write_text("DOMAIN=hhmkk.id.vn\nRELEASE_TAG=" + manifest["release"] + "\n", encoding="utf-8")
 (folder / "role.sql").write_text("""

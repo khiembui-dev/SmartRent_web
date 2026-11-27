@@ -1,6 +1,6 @@
 -- Bộ dữ liệu local tùy chọn: +10 cơ sở, +50 phòng, +300 khách, +30 hợp đồng, +80 hóa đơn, +30 ticket.
 -- Chạy bằng: python database/tools/load_large_demo.py (runner sao lưu, cấp hash và chép PDF thật lên ổ lưu trữ).
--- Không thêm vào init.sql. Không tắt trigger/ràng buộc, không sửa dữ liệu có sẵn, không gọi ApiPay.
+-- Không thêm vào init.sql. Không tắt trigger/ràng buộc, không sửa dữ liệu có sẵn, không gọi cổng thanh toán.
 -- UUID cố định theo bộ dữ liệu: chạy lại đầy đủ thì bỏ qua; bộ dữ liệu thiếu một phần thì dừng để kiểm tra.
 CREATE FUNCTION pg_temp.demo_id(kind text, ordinal integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
  SELECT md5('smartrent-large-demo-v1:'||kind||':'||ordinal)::uuid

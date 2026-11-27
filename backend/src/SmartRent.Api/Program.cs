@@ -37,7 +37,9 @@ ProductionSetup.AddProductionInfrastructure(builder);
 builder.Services.AddScoped<SmartRent.Api.Features.Files.TicketFileStore>();
 // Trợ lý AI chỉ đọc cho admin và khách; khóa/endpoint đọc từ User Secrets hoặc biến môi trường Chatbot__*.
 SmartRent.Api.Features.Chatbot.ChatbotSetup.AddChatbot(builder.Services, builder.Configuration);
-SmartRent.Api.Features.ApiPay.ApiPaySetup.AddApiPay(builder.Services);
+// Proxy tin cậy (Caddy) cho IP/HTTPS thật; thanh toán tự động Pay2S đọc mục Pay2S từ User Secrets hoặc appsettings.Production.json.
+ReverseProxySetup.AddReverseProxy(builder);
+SmartRent.Api.Features.Pay2S.Pay2SSetup.AddPay2S(builder.Services, builder.Configuration);
 // Hoàn tất đăng ký dịch vụ rồi tạo ứng dụng HTTP.
 var app = builder.Build();
 
@@ -88,7 +90,8 @@ if (app.Environment.IsDevelopment())
 }
 
 // Ánh xạ các route từ controller, ví dụ /api/v1/dashboard/room-stats-dev.
-SmartRent.Api.Features.ApiPay.ApiPaySetup.UseApiPayProxy(app);
+ReverseProxySetup.UseReverseProxy(app);
+SmartRent.Api.Features.Pay2S.Pay2SSetup.UseIpnListener(app);
 ProductionSetup.UseProductionInfrastructure(app);
 app.UseAuthentication();
 app.UseAuthorization();

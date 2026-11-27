@@ -1,4 +1,4 @@
-// Trạng thái cuối đọc từ server sau đối soát. Không tin redirect hay nút "đã chuyển tiền".
+// Trạng thái cuối đọc từ server sau khi Pay2S báo kết quả (IPN). Không tin redirect hay nút "đã chuyển tiền".
 import { badge } from '../../../components/badges.js';
 import { toast } from '../../../components/dialogs.js';
 import { errorState, icon, link, loadingBlock, note } from '../../../components/ui.js';
@@ -32,20 +32,20 @@ function copyField(label, value, displayValue = value) {
 }
 function paymentPanel(inv, state, busy) {
   if (inv.status !== 'issued') return html`<section class="cu-card"><h2>Không cần thanh toán</h2><p>Hóa đơn này không còn được thu tiền.</p></section>`;
-  if (inv.outstandingAmount <= 0) return html`<section class="cu-card cu-auto-success" aria-live="polite"><span>${icon('check2-circle')}</span><h2>Thanh toán thành công</h2><p>Khoản thanh toán đã được ghi nhận. Hóa đơn đã chuyển sang trạng thái đã thanh toán.</p><a class="btn btn-primary" href="${link(`/invoices/${inv.id}`)}">Xem hóa đơn</a><p class="mt-3 mb-0"><a href="${link('/invoices')}">Tất cả hóa đơn →</a></p></section>`;
+  if (inv.outstandingAmount <= 0) return html`<section class="cu-card cu-auto-success" aria-live="polite"><span>${icon('check2-circle')}</span><h2>Thanh toán thành công</h2><p>Khoản thanh toán đã được ghi nhận. Hóa đơn đã chuyển sang trạng thái đã thanh toán.</p>${inv.serviceFrom ? html`<p class="cu-fine">Kỳ đã thanh toán: ${periodText(inv)}. Mốc tiền phòng đã đóng được cập nhật ở trang Hợp đồng.</p>` : ''}<a class="btn btn-primary" href="${link(`/invoices/${inv.id}`)}">Xem hóa đơn</a><p class="mt-3 mb-0"><a href="${link('/invoices')}">Tất cả hóa đơn →</a> · <a href="${link('/contract')}">Xem hợp đồng →</a></p></section>`;
   const pending = (inv.pendingPayments || []).reduce((s, p) => s + p.amount, 0);
   if (state?.review || state?.pendingManual || pending > 0) return html`<section class="cu-card"><h2>Đang đối chiếu khoản chuyển</h2><p>Đã có khoản cần chủ trọ kiểm tra${pending ? ` (${formatVnd(pending)})` : ''}. Chưa chuyển thêm tiền để tránh thanh toán trùng.</p><p class="cu-fine">Trang sẽ cập nhật khi khoản thu được xác nhận.</p><a href="${link('/contact')}">Liên hệ chủ trọ →</a></section>`;
   if (!state?.available) return html`<section class="cu-card"><h2>Thanh toán chuyển khoản</h2><p>Thanh toán tự động hiện chưa sẵn sàng. Vui lòng liên hệ chủ trọ để được hướng dẫn.</p><a href="${link('/contact')}" class="btn btn-outline-primary">Liên hệ chủ trọ</a></section>`;
   const qr = state.request;
   return html`<section class="cu-card cu-auto-pay"><div class="cu-auto-pay-title"><span>${icon('qr-code')}</span><div><h2>Thanh toán qua ngân hàng</h2></div></div>
-    ${qr ? html`<div class="cu-qr-frame"><img src="${qr.qrUrl}" alt="Mã QR chuyển khoản hóa đơn ${inv.code}" width="256" height="256" referrerpolicy="no-referrer"></div>
+    ${qr ? html`<div class="cu-qr-frame"><img src="${qr.qrImage || qr.qrUrl}" alt="Mã QR chuyển khoản hóa đơn ${inv.code}" width="256" height="256" referrerpolicy="no-referrer"></div>
       <p class="cu-qr-help">Mở ứng dụng ngân hàng và quét mã QR</p><dl class="cu-payment-bank">
         <div><dt>Ngân hàng</dt><dd>${qr.bankCode}</dd></div>${copyField('Số tài khoản', qr.accountNumber)}
         <div><dt>Người nhận</dt><dd>${qr.accountName}</dd></div>${copyField('Số tiền', String(qr.amount), formatVnd(qr.amount))}${copyField('Nội dung', qr.content)}</dl>
-      <a class="btn btn-outline-primary w-100" href="${qr.payUrl}" target="_blank" rel="noopener noreferrer">Thanh toán trên ApiPay ${icon('box-arrow-up-right')}</a>
+      ${qr.payUrl ? html`<a class="btn btn-outline-primary w-100" href="${qr.payUrl}" target="_blank" rel="noopener noreferrer">Mở trang thanh toán Pay2S ${icon('box-arrow-up-right')}</a>` : ''}
       <div class="cu-auto-wait" role="status"><span class="cu-payment-dot"></span>Đang chờ ngân hàng xác nhận</div>
       <p class="cu-fine">Giữ nguyên số tiền và nội dung chuyển khoản. Nếu đã chuyển, hãy đợi xác nhận và không chuyển lần nữa.</p>
-      <small class="cu-fine">QR có hiệu lực đến ${formatDateTime(qr.expiresAt)}.</small>`
+      ${qr.expiresAt ? html`<small class="cu-fine">QR có hiệu lực đến ${formatDateTime(qr.expiresAt)}.</small>` : html`<small class="cu-fine">Mã QR dành riêng cho số tiền này. Nếu số tiền còn phải trả thay đổi, trang sẽ tạo mã mới.</small>`}`
       : html`<div class="cu-qr-placeholder">${icon('qr-code-scan')}<p>Tạo mã QR riêng cho hóa đơn</p><strong>${formatVnd(inv.outstandingAmount)}</strong></div>
         <button type="button" data-create-payment class="btn btn-primary w-100" ${busy || state.creating ? 'disabled' : ''}>${busy || state.creating ? 'Đang chuẩn bị mã QR…' : 'Tạo mã QR thanh toán'}</button>
         <p class="cu-fine mt-3">Sau khi ngân hàng nhận tiền, hóa đơn tự chuyển sang đã thanh toán. Không cần gửi ảnh biên lai.</p>`}

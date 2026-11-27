@@ -1,7 +1,7 @@
-"""Focused ApiPay regressions on the current source + a disposable PostgreSQL database.
+"""Pay2S regressions on the current source + a disposable PostgreSQL database.
 
-Run from repo root: python backend/tests/run_apipay.py
-Uses fake HttpClient, never calls a bank or prints credentials. The normal DB is read for schema only.
+Run from repo root: python backend/tests/run_pay2s.py
+Uses fake HttpClient/IPN bodies, never calls Pay2S or prints credentials. The normal DB is read for schema only.
 """
 import json
 import os
@@ -29,17 +29,29 @@ def docker(*args, data=None):
     return result.stdout
 
 
+def psql(content):
+    return docker("psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", data=content)
+
+
 subprocess.run(["dotnet", "build", "backend/SmartRent.sln", "--no-restore", "-p:UseAppHost=false"], cwd=ROOT, check=True)
 schema = docker("pg_dump", "-U", "postgres", "-d", "smartrent", "--schema-only", "--no-owner")
+migration = (ROOT / "database" / "18_payment_gateway.sql").read_bytes()
 created = False
 try:
     docker("createdb", "-U", "postgres", database)
     created = True
-    for content in [schema] + [(ROOT / "database" / name).read_bytes() for name in ["14_apipay.sql", "16_apipay_invoice_content.sql", "16_apipay_invoice_content.sql", "03_seed.sql", "05_demo.sql"]]:
-        docker("psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", data=content)
-    env = dict(os.environ, SMARTRENT_APIPAY_TEST_CONNECTION=isolated)
-    subprocess.run(["dotnet", "test", "backend/tests/SmartRent.Api.Tests", "--no-build", "--filter", "FullyQualifiedName~ApiPay"], cwd=ROOT, env=env, check=True)
-    subprocess.run([os.sys.executable, "backend/tests/apipay_http.py"], cwd=ROOT, env=env, check=True)
+    psql(schema)
+    # Chạy migration 18 hai lần trên bản sao schema hiện tại để chắc chắn chạy lại an toàn và không còn bảng của cổng cũ.
+    psql(migration)
+    psql(migration)
+    for name in ["03_seed.sql", "05_demo.sql"]:
+        psql((ROOT / "database" / name).read_bytes())
+    tables = psql(b"select string_agg(table_name,',' order by table_name) from information_schema.tables "
+                  b"where table_schema='smartrent' and table_name like any(array['gateway_%','apipay_%'])").decode().strip()
+    assert tables == "gateway_events,gateway_orders", tables
+    env = dict(os.environ, SMARTRENT_PAY2S_TEST_CONNECTION=isolated)
+    subprocess.run(["dotnet", "test", "backend/tests/SmartRent.Api.Tests", "--no-build", "--filter", "FullyQualifiedName~Pay2S"], cwd=ROOT, env=env, check=True)
+    subprocess.run([os.sys.executable, "backend/tests/pay2s_http.py"], cwd=ROOT, env=env, check=True)
 finally:
     if created:
         docker("dropdb", "-U", "postgres", "--force", database)

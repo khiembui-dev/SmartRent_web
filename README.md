@@ -1,13 +1,13 @@
 # SmartRent
 
-> Thanh toán tự động ApiPay: [cài đặt server, webhook, QR và đối soát](docs/APIPAY.md). Thêm 2 bảng kỹ thuật qua `database/14_apipay.sql`; cần cấu hình khóa riêng để nhận tiền thật.
+> Thanh toán tự động Pay2S: [luồng QR/IPN, cấu hình và đối soát](docs/PAY2S.md). Hai bảng kỹ thuật `gateway_orders`/`gateway_events` (migration `database/18_payment_gateway.sql`); khóa chỉ nằm trong User Secrets hoặc cấu hình server.
 
 > Bản VPS: [hhmkk.id.vn](https://hhmkk.id.vn), [quản trị](https://hhmkk.id.vn/admin). Xem [cấu hình, backup, cập nhật và các giới hạn email/AI](docs/DEPLOY_VPS.md).
 
-Trên máy đã cấu hình ApiPay, bật Docker rồi chạy `.\backend\start-apipay-local.ps1`. Khóa được mã hóa ngoài source; launcher mở HTTPS chỉ cho webhook và cập nhật URL vào ApiPay.
+Thử thanh toán thật trên máy local: chạy `.\backend\configure-pay2s-local.ps1` (một lần, nhập khóa Pay2S), bật Docker rồi chạy `.\backend\start-pay2s-local.ps1`; tắt bằng `.\backend\stop-pay2s-local.ps1`.
 
 Hệ thống quản lý nhà trọ gồm khu admin/chủ trọ và khu khách hàng. Backend ASP.NET
-Core dùng PostgreSQL; frontend Vite gọi API thật. Database có 13 bảng nghiệp vụ, 2 bảng ApiPay và hai role
+Core dùng PostgreSQL; frontend Vite gọi API thật. Database có 13 bảng nghiệp vụ, 2 bảng cổng thanh toán (Pay2S) và hai role
 `admin`, `user`, tối đa một admin.
 
 ## Cấu hình được chia sẻ

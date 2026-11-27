@@ -70,6 +70,9 @@ export default async function ContractDetailPage(ctx) {
     { label: 'Cọc đang giữ', value: formatVnd(k.deposit.held), note: k.deposit.required != null ? `Yêu cầu ${formatVnd(k.deposit.required)}` : '', tone: shortDeposit && active ? 'wash' : null },
     { label: 'Thời hạn còn lại', value: !active ? 'Đã kết thúc' : k.daysLeft == null ? '—' : k.daysLeft < 0 ? `Trễ ${-k.daysLeft} ngày` : `${k.daysLeft} ngày`, tone: k.stillOccupiedAfterExpiry ? 'danger' : k.expiring ? 'wash' : null },
     { label: 'Ngày lập hóa đơn', value: current ? `Ngày ${current.invoiceDay}` : '—', note: current ? `Hạn sau ${current.dueAfterDays} ngày` : '' },
+    // Tự lùi về sau khi hóa đơn tiền phòng được trả đủ (thu tay hoặc Pay2S tự động); không đổi thời hạn hợp đồng.
+    { label: 'Tiền phòng đã đóng đến', value: k.rentPaid?.paidThrough ? formatDate(k.rentPaid.paidThrough) : '—',
+      note: !k.rentPaid ? 'Chưa có kỳ nào được thanh toán' : k.rentPaid.daysLeft > 0 ? `Còn ${k.rentPaid.daysLeft} ngày` : 'Kỳ tiếp theo chưa thanh toán' },
   ])}
     <div class="sr-tabset" data-tabset>
       ${tabBar(tabs, tab, 'Các mục hợp đồng')}

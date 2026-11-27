@@ -6,6 +6,9 @@ export default defineConfig(({ mode }) => {
   if (!['mock', 'api'].includes(source)) {
     throw new Error(`VITE_DATA_SOURCE phải là "mock" hoặc "api", nhận "${source}".`);
   }
+  if (mode === 'production' && source !== 'api') {
+    throw new Error('Production phải build với VITE_DATA_SOURCE=api để dùng backend thật.');
+  }
   const proxyTarget = env.VITE_DEV_API_PROXY;
   return {
     base: env.VITE_BASE_PATH || '/',
@@ -26,7 +29,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'es2022',
-      sourcemap: true,
+      sourcemap: mode !== 'production',
       chunkSizeWarningLimit: 900,
     },
   };

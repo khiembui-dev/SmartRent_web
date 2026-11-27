@@ -76,6 +76,8 @@ public sealed class TicketFileStore(NpgsqlDataSource source, IWebHostEnvironment
                   SELECT 1 FROM jsonb_array_elements(c.versions) v WHERE v->'fileIds' @> jsonb_build_array(f.id::text))))) OR
               (f.purpose='payment_proof' AND EXISTS (SELECT 1 FROM smartrent.payments p
                 WHERE p.user_id=@actor_id AND p.proof_file_ids @> jsonb_build_array(f.id::text))) OR
+              (f.purpose='identity_card' AND EXISTS (SELECT 1 FROM smartrent.users u WHERE u.id=@actor_id AND EXISTS (
+                SELECT 1 FROM jsonb_array_elements(u.identity_documents) d WHERE d->>'frontFileId'=f.id::text OR d->>'backFileId'=f.id::text))) OR
               (f.purpose='ticket' AND EXISTS (SELECT 1 FROM smartrent.tickets t WHERE
             """ + TicketSql.Visible + """
                  AND (t.attachment_file_ids @> jsonb_build_array(f.id::text) OR EXISTS (
@@ -89,13 +91,21 @@ public sealed class TicketFileStore(NpgsqlDataSource source, IWebHostEnvironment
             throw new TicketException(404, "not_found", "Không tìm thấy ảnh.");
         var key = reader.GetString(3);
         // Chỉ chấp nhận key UUID do store tạo; metadata cũ không được dùng để thoát khỏi thư mục lưu ảnh.
-        if (!Guid.TryParseExact(key, "N", out _))
+        var storageName = StorageName(id, key, reader.GetInt64(2));
+        if (storageName is null)
             throw new TicketException(404, "file_missing", "Ảnh chưa có trên ổ lưu trữ.");
-        var path = System.IO.Path.Combine(_root, key);
+        var path = System.IO.Path.Combine(_root, storageName);
         if (!System.IO.File.Exists(path))
             throw new TicketException(404, "file_missing", "Ảnh chưa có trên ổ lưu trữ.");
         return new(new(id, reader.GetString(0), reader.GetString(1), reader.GetInt64(2), "private", "clean"), path);
     }
+
+    // Hai placeholder của bộ demo cũ có storage_key="demo/...", byte_size=0.
+    // Có thể phục hồi nội dung minh họa tại tên UUID mà không sửa metadata bản ký bất biến.
+    // Không nối đường dẫn lấy từ metadata; mọi tên trả về vẫn là một UUID đơn, không có slash.
+    public static string? StorageName(Guid id, string key, long size) =>
+        Guid.TryParseExact(key, "N", out _) ? key :
+        size == 0 && key is "demo/room.jpg" or "demo/signed.pdf" ? id.ToString("N") : null;
 
     public static string? ImageMime(byte[] bytes)
     {

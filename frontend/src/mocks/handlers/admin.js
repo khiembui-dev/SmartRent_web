@@ -17,7 +17,7 @@ function placeholderSvg(title, subtitle) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-const FILE_PERMS = { identity_front: 'tenants.identity.read', identity_back: 'tenants.identity.read', contract_signed: 'contracts.read', payment_proof: 'payments.read', handover: 'contracts.read' };
+const FILE_PERMS = { identity_card: 'tenants.identity.read', identity_front: 'tenants.identity.read', identity_back: 'tenants.identity.read', contract_signed: 'contracts.read', payment_proof: 'payments.read', handover: 'contracts.read' };
 
 function aiAnswer(ctx, question) {
   const { db, today } = ctx;
@@ -54,6 +54,8 @@ function tenantCanSee(ctx, file) {
   const { db } = ctx;
   const tenantIds = new Set(db.tenants.filter((t) => t.userId === ctx.user.id).map((t) => t.id));
   if (!tenantIds.size) return false;
+  // Ảnh CCCD do admin tải thay: chủ hồ sơ vẫn xem được ảnh của mình.
+  if (file.kind === 'identity_card' && db.identityDocuments.some((d) => tenantIds.has(d.tenantId) && (d.frontFileId === file.id || d.backFileId === file.id))) return true;
   const repTenancies = new Set(db.tenancies.filter((x) => tenantIds.has(x.representativeTenantId)).map((x) => x.id));
   const allTenancies = new Set([...repTenancies, ...db.residents.filter((r) => tenantIds.has(r.tenantId)).map((r) => r.tenancyId)]);
   const mineTicket = (t) => t && ((t.tenancyId && allTenancies.has(t.tenancyId)) || t.reportedBy === ctx.user.id);

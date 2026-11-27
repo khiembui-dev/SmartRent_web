@@ -12,6 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:mock": "node scripts/smoke-mock-api.mjs",
+    "test:my-room": "node scripts/test-my-room.mjs",
     "check:contract": "node scripts/check-contract.mjs",
     "test:access": "node scripts/test-access.mjs"
   },

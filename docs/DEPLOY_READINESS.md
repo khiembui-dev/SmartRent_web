@@ -1,5 +1,7 @@
 # Rà soát trước deploy — 07/11/2026
 
+> Cập nhật 14/11/2026: dự án đã deploy tại **https://hhmkk.id.vn** với Docker/Caddy/HTTPS, volume, proxy, healthcheck, rate limit và backup/restore đã kiểm tra. Trạng thái mới nhất cùng email để cấu hình sau và hạn mức AI nằm trong [DEPLOY_VPS.md](DEPLOY_VPS.md). Nội dung bên dưới là báo cáo lịch sử ngày 07/11, không phải kết luận mới về VPS hiện tại.
+
 ## Kết luận
 
 Các luồng chính của những trang hiện tại đã nối PostgreSQL và đã được kiểm tra local.

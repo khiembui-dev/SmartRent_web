@@ -1,0 +1,213 @@
+// Thanh mục (tab), thẻ ảnh CCCD hai mặt, dải nhắc tải CCCD ở khu khách, và các khối của hồ sơ khách ở admin.
+
+// ------------------------------------------------------------ thanh mục
+.sr-tabset { margin-top: 1.25rem; }
+.sr-tabs {
+  display: flex;
+  gap: .15rem;
+  margin-bottom: 1rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  box-shadow: inset 0 -1px 0 var(--sr-line);
+  scrollbar-width: thin;
+}
+.sr-tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .45rem;
+  padding: .7rem 1rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: .5rem .5rem 0 0;
+  background: transparent;
+  color: var(--sr-muted);
+  font-size: .9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  .bi { font-size: 1.05rem; line-height: 1; }
+  &:hover { background: var(--sr-surface-sunk); color: var(--sr-ink); }
+  &.is-active { border-bottom-color: var(--sr-door); color: var(--sr-door); }
+  &:focus-visible { outline: 3px solid var(--sr-wash); outline-offset: -3px; }
+}
+.sr-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 .4rem;
+  border-radius: 999px;
+  background: var(--sr-surface-sunk);
+  color: var(--sr-ink-2);
+  font-size: .72rem;
+  font-weight: 700;
+  .is-active > & { background: var(--sr-door-tint); color: var(--sr-door); }
+}
+.sr-tab-alert {
+  width: .6rem;
+  height: .6rem;
+  border-radius: 50%;
+  background: var(--sr-wash);
+  box-shadow: 0 0 0 2px var(--sr-surface);
+}
+.sr-tabpanel {
+  &[hidden] { display: none; }
+  &:focus-visible { outline: none; }
+  > .ad-grid { margin-top: 0; }
+  > .sr-panel + .sr-panel { margin-top: 1rem; }
+}
+
+// ------------------------------------------------------------ ảnh CCCD hai mặt
+.sr-idcard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .75rem;
+  margin-bottom: .9rem;
+  small { color: var(--sr-muted); }
+}
+.sr-idcard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 26rem));
+  justify-content: start;
+  gap: 1rem 1.25rem;
+  @include media-breakpoint-down(md) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @include media-breakpoint-down(sm) { grid-template-columns: minmax(0, 1fr); }
+}
+.sr-idslot {
+  margin: 0;
+  figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; margin-top: .55rem; }
+  &.is-drop .sr-idslot-frame { border-color: var(--sr-door); background: var(--sr-door-tint); }
+}
+.sr-idslot-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+  label { position: relative; margin: 0; cursor: pointer; &:focus-within { outline: 3px solid var(--sr-wash); outline-offset: 2px; } }
+}
+.sr-idslot-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 85.6 / 54;
+  overflow: hidden;
+  border: 1.5px dashed var(--sr-line-strong, var(--sr-line));
+  border-radius: .75rem;
+  background: var(--sr-surface-sunk);
+  transition: border-color .15s ease, background-color .15s ease;
+  .is-filled & { border-style: solid; border-color: var(--sr-line); }
+}
+.sr-idslot-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  &:focus-visible { outline: 3px solid var(--sr-wash); outline-offset: -3px; }
+}
+.sr-idslot-loading { display: grid; place-items: center; height: 100%; padding: .75rem; color: var(--sr-muted); font-size: .85rem; text-align: center; }
+.sr-idslot-empty {
+  display: grid;
+  justify-items: center;
+  gap: .2rem;
+  padding: 1rem;
+  color: var(--sr-muted);
+  text-align: center;
+  .bi { font-size: 2rem; line-height: 1; margin-bottom: .2rem; }
+  strong { color: var(--sr-ink-2); font-size: .9rem; }
+  small { max-width: 16rem; font-size: .78rem; }
+}
+.sr-idslot-busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  background: color-mix(in srgb, var(--sr-surface) 88%, transparent);
+  font-size: .875rem;
+  font-weight: 600;
+  &[hidden] { display: none; }
+}
+.sr-idcard-note { margin: .9rem 0 0; color: var(--sr-muted); font-size: .8125rem; .bi { margin-right: .2rem; } }
+.sr-idcard-large { display: block; width: 100%; max-height: 75vh; object-fit: contain; border-radius: .5rem; }
+
+// ------------------------------------------------------------ dải nhắc ở khu khách
+.sr-idbanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem 1rem;
+  padding: .7rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid color-mix(in srgb, var(--sr-wash) 55%, transparent);
+  background: var(--sr-wash-tint);
+  color: var(--sr-wash-text);
+}
+.sr-idbanner-icon { font-size: 1.3rem; line-height: 1; }
+.sr-idbanner-text { flex: 1 1 18rem; min-width: 0; font-size: .9rem; strong { font-weight: 700; } }
+.sr-idbanner .btn-close { flex: none; }
+
+// ------------------------------------------------------------ trang tài khoản của khách
+.cu-card-lead { margin: -.25rem 0 1rem; color: var(--sr-muted); font-size: .9rem; &.is-warn { color: var(--sr-wash-text); font-weight: 600; } }
+
+// ------------------------------------------------------------ hồ sơ khách ở admin
+.sr-admin {
+  // Hợp đồng: các khối đặt theo cặp, hai cột đều nhau và cao bằng nhau; dưới lg xếp một cột.
+  .ad-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: stretch;
+    @include media-breakpoint-up(lg) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    > .sr-panel { margin: 0; min-width: 0; }
+  }
+  .sr-tabpanel > .ad-pair + .ad-pair, .sr-tabpanel > * + * { margin-top: 1rem; }
+
+  // Mục Thông tin của hồ sơ khách: các khối xếp dọc, mỗi khối rộng hết bề ngang.
+  .ad-sections { display: flex; flex-direction: column; gap: 1rem; min-width: 0; > .sr-panel { margin: 0; } }
+  .ad-info-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem 2.25rem;
+    @include media-breakpoint-up(md) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .ad-info-wide { @include media-breakpoint-up(md) { grid-column: 1 / -1; } }
+  .ad-info-group {
+    min-width: 0;
+    h3 { margin: 0 0 .35rem; color: var(--sr-muted); font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .ad-kv > div { grid-template-columns: minmax(96px, 38%) minmax(0, 1fr); }
+  }
+  .ad-stays {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    > li {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: .5rem 1rem;
+      padding: .85rem 1.1rem;
+      @include media-breakpoint-down(md) { grid-template-columns: auto minmax(0, 1fr); }
+    }
+    > li + li { border-top: 1px solid var(--sr-line); }
+  }
+  .ad-stay-body { min-width: 0; strong { display: block; } small { color: var(--sr-muted); } }
+  .ad-stay-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .3rem;
+    @include media-breakpoint-down(md) { grid-column: 1 / -1; justify-content: flex-start; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-idslot-frame { transition: none; }
+}

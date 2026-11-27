@@ -24,6 +24,7 @@ public sealed class TenantsController(NpgsqlDataSource db, SmartRent.Api.Feature
                 var property = Request.Query["propertyId"].ToString();
                 var residence = Request.Query["residenceStatus"].ToString();
                 var portal = Request.Query["portal"].ToString();
+                var identity = Request.Query["identity"].ToString();
                 // Lọc trên toàn bộ SQL trước khi phân trang; không chỉ lọc 20 khách đầu ở trình duyệt.
                 var eligibleOnly = Request.Query["availableForContract"] == "true";
                 var rows = await SmartRent.Api.Common.BusinessData.Rows(c, t, $"""
@@ -43,7 +44,8 @@ public sealed class TenantsController(NpgsqlDataSource db, SmartRent.Api.Feature
                 // Nhờ vậy tên có dấu hoặc không dấu đều tìm được, kể cả ngoài trang đầu.
                 var query = SearchText.Fold(q?.Trim());
                 rows = rows.Where(r => (query.Length == 0 || new[] { "code", "fullName", "phone", "email" }.Any(key => SearchText.Fold(r[key]?.ToString()).Contains(query))) && (residence == "" || r["residenceStatus"]!.ToString() == residence) && (portal == "" || r["hasPortalAccount"]!.GetValue<bool>() == (portal == "yes"))
-                    && (Request.Query["debt"] != "outstanding" || r["outstandingAmount"]!.GetValue<decimal>() > 0) && (Request.Query["profileRequests"] != "pending" || r["hasPendingProfileRequest"]!.GetValue<bool>())).ToList();
+                    && (Request.Query["debt"] != "outstanding" || r["outstandingAmount"]!.GetValue<decimal>() > 0) && (Request.Query["profileRequests"] != "pending" || r["hasPendingProfileRequest"]!.GetValue<bool>())
+                    && (identity == "" || (identity == "missing") != r["identityCard"]!["complete"]!.GetValue<bool>())).ToList();
                 await t.RollbackAsync(ct);
                 return Ok(SmartRent.Api.Common.BusinessData.Page(rows, page, pageSize));
             }
@@ -187,7 +189,7 @@ public sealed class TenantsController(NpgsqlDataSource db, SmartRent.Api.Feature
           'account',case when {u}.login_enabled then jsonb_build_object('email',{u}.email,'isActive',{u}.is_active,'lastLoginAt',{u}.last_login_at) else null end,
           'address',jsonb_build_object('line',{u}.address_line,'locality',{u}.locality,'province',{u}.province),
           'emergencyContactName',{u}.emergency_contact_name,'emergencyContactPhone',{u}.emergency_contact_phone,
-          'notes',{u}.notes,'identityDocuments',{u}.identity_documents,'createdAt',{u}.created_at,
+          'notes',{u}.notes,'identityDocuments',{u}.identity_documents,'identityCard',{IdentityCardSql.Projection(u)},'createdAt',{u}.created_at,
           'residenceStatus',case when exists(select 1 from contracts c where (c.user_id={u}.id or exists(select 1 from jsonb_array_elements(c.occupants) x where x->>'userId'={u}.id::text and x->>'leftOn' is null)) and c.status='active') then 'active'
             when exists(select 1 from contracts c where (c.user_id={u}.id or exists(select 1 from jsonb_array_elements(c.occupants) x where x->>'userId'={u}.id::text and x->>'leftOn' is null)) and c.status='planned') then 'planned'
             when exists(select 1 from contracts c where (c.user_id={u}.id or exists(select 1 from jsonb_array_elements(c.occupants) x where x->>'userId'={u}.id::text and x->>'leftOn' is null)) and c.status='ended') then 'former' else 'none' end,

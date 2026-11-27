@@ -1,0 +1,46 @@
+{
+    admin 127.0.0.1:2019
+    servers {
+        protocols h1 h2
+    }
+}
+
+{$DOMAIN} {
+    encode zstd gzip
+    header {
+        -Server
+        Strict-Transport-Security "max-age=15552000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Content-Security-Policy "frame-ancestors 'self'"
+    }
+
+    @private path /.env* /.git* /App_Data /App_Data/* /api/v1/dev/* /api/v1/dashboard/room-stats-dev /openapi/*
+    handle @private {
+        respond 404
+    }
+
+    handle /api/* {
+        header Cache-Control "no-store"
+        reverse_proxy api:8080 {
+            transport http {
+                dial_timeout 5s
+                response_header_timeout 180s
+            }
+        }
+    }
+
+    @assets path /assets/* /images/* /fonts/*
+    handle @assets {
+        root * /srv
+        header Cache-Control "public, max-age=31536000, immutable"
+        file_server
+    }
+    handle {
+        root * /srv
+        header Cache-Control "no-cache"
+        try_files {path} /index.html
+        file_server
+    }
+}

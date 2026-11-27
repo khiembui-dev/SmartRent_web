@@ -29,7 +29,7 @@ public class PortalContractIntegrationTests
         await using var db = NpgsqlDataSource.Create(builder.ConnectionString);
         await using var find = db.CreateCommand("""
             select id,user_id from contracts
-            where status='active' and jsonb_array_length(versions)>0
+            where status='active' and move_in_on<=current_date and jsonb_array_length(versions)>0
               and versions->-1->>'signedAt' is not null
             order by created_at desc limit 1
             """);
@@ -65,5 +65,35 @@ public class PortalContractIntegrationTests
         Assert.NotEmpty(detail["contracts"]![0]!["versions"]!.AsArray());
         Assert.IsType<JsonArray>(detail["residents"]);
         Assert.NotEmpty(detail["handovers"]!.AsArray());
+        Assert.False(detail.ContainsKey("rentedRoom"));
+
+        var current = Assert.IsType<OkObjectResult>(await controller.List(default, currentOnly: true));
+        Assert.Contains(Assert.IsType<List<JsonObject>>(current.Value), s => s["id"]!.GetValue<Guid>() == contractId);
+        var roomResponse = Assert.IsType<OkObjectResult>(await controller.Get(contractId, default, includeRoom: true));
+        var room = Assert.IsType<JsonObject>(roomResponse.Value)["rentedRoom"]!;
+        Assert.NotNull(room["moveInOn"]);
+        Assert.IsType<JsonArray>(room["amenities"]);
+
+        await using var readings = db.CreateCommand("""
+            select p.month_start, i.electricity_start, i.electricity_end, i.water_start, i.water_end
+            from invoices i join billing_periods p on p.id=i.period_id
+            where i.contract_id=$1 and i.kind='periodic' and i.status='issued' order by p.month_start desc
+            """);
+        readings.Parameters.AddWithValue(contractId);
+        await using var expected = await readings.ExecuteReaderAsync();
+        var months = room["monthlyReadings"]!.AsArray();
+        var index = 0;
+        while (await expected.ReadAsync())
+        {
+            var month = months[index++]!;
+            Assert.Equal(expected.GetFieldValue<DateOnly>(0).ToString("yyyy-MM-dd"), month["month"]!.GetValue<string>());
+            foreach (var (kind, offset) in new[] { ("electricity", 1), ("water", 3) })
+            {
+                var span = Assert.Single(month[kind]!.AsArray())!;
+                Assert.Equal(expected.IsDBNull(offset) ? (decimal?)null : expected.GetDecimal(offset), span["start"]?.GetValue<decimal>());
+                Assert.Equal(expected.IsDBNull(offset + 1) ? (decimal?)null : expected.GetDecimal(offset + 1), span["end"]?.GetValue<decimal>());
+            }
+        }
+        Assert.Equal(index, months.Count);
     }
 }

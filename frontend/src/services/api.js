@@ -115,6 +115,8 @@ export const tenantsApi = {
   update: (tenantId, body) => http.put(`/api/v1/tenants/${id(tenantId)}`, body),
   duplicates: (query) => http.get('/api/v1/tenants/duplicates', query),
   addIdentityDocument: (tenantId, body) => http.post(`/api/v1/tenants/${id(tenantId)}/identity-documents`, body),
+  /** Ảnh CCCD 2 mặt của khách: patch { frontFileId?, backFileId? } (UUID để đặt, null để gỡ). Trả identityCard mới. */
+  setIdentityCard: (tenantId, body) => http.put(`/api/v1/tenants/${id(tenantId)}/identity-card`, body),
   verifyIdentityDocument: (tenantId, docId) => http.post(`/api/v1/tenants/${id(tenantId)}/identity-documents/${id(docId)}/verify`, {}),
   invitePortal: (tenantId) => http.post(`/api/v1/tenants/${id(tenantId)}/portal-invitation`, {}),
   sendPasswordReset: (tenantId) => http.post(`/api/v1/tenants/${id(tenantId)}/password-reset-link`, {}),
@@ -175,6 +177,8 @@ export const periodsApi = {
   worksheet: (periodId, query, options) => http.get(`/api/v1/billing-periods/${id(periodId)}/worksheet`, query, options),
   lock: (periodId, body) => http.post(`/api/v1/billing-periods/${id(periodId)}/lock`, body),
   unlock: (periodId, reason) => http.post(`/api/v1/billing-periods/${id(periodId)}/unlock`, { reason }),
+  /** Xem trước hóa đơn: items [{ tenancyId, readings?: { electricity?, water? } }]. Không ghi dữ liệu. */
+  invoicePreviews: (periodId, body) => http.post(`/api/v1/billing-periods/${id(periodId)}/invoice-previews`, body),
 };
 
 export const metersApi = {
@@ -281,8 +285,9 @@ export const portalApi = {
   profile: () => http.get('/api/v1/portal/profile'),
   requestProfileChange: (body) => http.post('/api/v1/portal/profile-change-requests', body),
   cancelProfileChange: (requestId) => http.post(`/api/v1/portal/profile-change-requests/${id(requestId)}/cancel`, {}),
-  tenancies: () => http.get('/api/v1/portal/tenancies'),
+  tenancies: (query, options) => http.get('/api/v1/portal/tenancies', query, options),
   tenancy: (tenancyId) => http.get(`/api/v1/portal/tenancies/${id(tenancyId)}`),
+  myRoom: (tenancyId, options) => http.get(`/api/v1/portal/tenancies/${id(tenancyId)}`, { includeRoom: true }, options),
   invoices: (query, options) => http.get('/api/v1/portal/invoices', query, options),
   invoice: (invoiceId, options) => http.get(`/api/v1/portal/invoices/${id(invoiceId)}`, undefined, options),
   paymentRequest: (invoiceId, options) => http.get(`/api/v1/portal/apipay/invoices/${id(invoiceId)}/payment-request`, undefined, options),
@@ -300,6 +305,8 @@ export const portalApi = {
   cancelRequest: (requestId) => http.post(`/api/v1/portal/requests/${id(requestId)}/cancel`, {}),
   catalog: () => http.get('/api/v1/portal/catalog'),
   // Phòng yêu thích theo tài khoản (người đăng nhập là chủ danh sách).
+  /** Khách tự cập nhật ảnh CCCD của mình (cùng dữ liệu admin thấy ở hồ sơ khách). */
+  setIdentityCard: (body) => http.put('/api/v1/portal/identity-card', body),
   favorites: () => http.get('/api/v1/portal/favorites'),
   favoriteRooms: () => http.get('/api/v1/portal/favorites/rooms'),
   addFavorite: (roomId) => http.put(`/api/v1/portal/favorites/${id(roomId)}`, {}),

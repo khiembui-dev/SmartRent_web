@@ -63,7 +63,7 @@ CREATE TABLE files (
   content_type text NOT NULL,
   byte_size bigint NOT NULL CHECK (byte_size >= 0),
   visibility text NOT NULL DEFAULT 'private' CHECK (visibility IN ('public','private')),
-  purpose text NOT NULL CHECK (purpose IN ('avatar','room_image','contract_signed','contract_attachment','payment_proof','ticket','other')),
+  purpose text NOT NULL CHECK (purpose IN ('avatar','room_image','contract_signed','contract_attachment','payment_proof','ticket','identity_card','other')),
   scan_status text NOT NULL DEFAULT 'pending' CHECK (scan_status IN ('pending','clean','rejected','missing')),
   sha256 text,
   created_at timestamptz NOT NULL DEFAULT now()

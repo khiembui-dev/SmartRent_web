@@ -81,6 +81,11 @@ BEGIN
    NEW.security_stamp=gen_random_uuid();
    UPDATE auth_tokens SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=OLD.id;
   END IF;
+  -- Ảnh CCCD là tệp riêng tư loại identity_card đã qua kiểm tra định dạng; không gắn tệp khác vào giấy tờ.
+  IF NEW.identity_documents IS DISTINCT FROM OLD.identity_documents AND EXISTS(
+   SELECT 1 FROM jsonb_array_elements(NEW.identity_documents) d, unnest(ARRAY[d->>'frontFileId',d->>'backFileId']) fid
+   WHERE fid IS NOT NULL AND NOT EXISTS(SELECT 1 FROM files f WHERE f.id=fid::uuid AND f.purpose='identity_card' AND f.visibility='private' AND f.scan_status='clean')) THEN
+   RAISE EXCEPTION 'invalid_identity_file' USING ERRCODE='23514'; END IF;
  END IF;
  NEW.updated_at=now(); RETURN NEW;
 END $$;

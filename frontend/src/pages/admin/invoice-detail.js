@@ -1,9 +1,10 @@
 // Chi tiết hóa đơn: bản in cho khách và khu xử lý thanh toán thủ công.
-// Trạng thái không sửa tay: thanh toán tạo khoản thu đã xác nhận, hoàn tác tạo dòng đảo, hủy cần lý do. Chỗ này sau sẽ nối API ngân hàng để tự duyệt.
+// Trạng thái không sửa tay: thanh toán tạo khoản thu đã xác nhận, hoàn tác tạo dòng đảo, hủy cần lý do.
+// Chuyển khoản qua QR ApiPay được máy chủ tự ghi nhận khi ngân hàng báo về (xem Features/ApiPay); khu này dành cho thu tay và đối soát.
 import { invoiceBadges } from '../../components/admin-kit.js';
 import { confirmDialog, reasonDialog, runAction, toast } from '../../components/dialogs.js';
 import { formModal } from '../../components/modal.js';
-import { errorState, icon, link, loadingBlock, note, pageHeader, plate, simulated } from '../../components/ui.js';
+import { errorState, icon, link, loadingBlock, note, pageHeader, plate } from '../../components/ui.js';
 import { METHOD_LABELS } from '../../components/badges.js';
 import { invoicesApi, paymentsApi } from '../../services/api.js';
 import { session } from '../../services/session.js';
@@ -98,7 +99,6 @@ export default async function InvoiceDetailPage(ctx) {
             ${inv.status === 'draft' && session.can('invoices.write') ? html`<button type="button" class="btn btn-outline-danger" data-action="delete-draft">Xóa bản nháp</button>` : ''}
             ${issued && session.can('invoices.void') ? html`<button type="button" class="btn btn-outline-danger" data-action="void">Hủy hóa đơn</button>` : ''}
           </div>
-          ${issued ? html`<div class="mt-3 d-flex align-items-start gap-2">${simulated('Hiện xử lý thủ công. Kết nối ngân hàng tự động chưa tích hợp.')}<span class="small text-muted-sr">Hiện xử lý thủ công. Tự động duyệt qua ngân hàng chưa kết nối.</span></div>` : ''}
         </div></section>
         ${inv.pendingPayments.length ? html`<section class="sr-panel is-callout"><div class="sr-panel-head"><h2>Khách báo đã chuyển khoản</h2></div>
           <ul class="ad-pay-list">${inv.pendingPayments.map((p) => html`<li><div><strong class="num">${formatVnd(p.amount)}</strong><small>${p.code}, ${formatDateTime(p.receivedAt)}</small></div>

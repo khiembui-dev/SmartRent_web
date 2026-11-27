@@ -4,6 +4,8 @@ Tích hợp ApiPay thêm `apipay_requests` và `apipay_events` bằng `14_apipay
 
 Baseline thu gọn theo yêu cầu ngày 04/11/2026. Một database dùng chung cho khu admin và khu khách, chỉ hai role `admin` và `user`, tối đa một admin.
 
+Bộ dữ liệu local lớn tùy chọn: [10 cơ sở, 50 phòng, 300 khách, 30 hợp đồng, 80 hóa đơn và 30 ticket](DU_LIEU_MAU_LON.md). Chạy `python database/tools/load_large_demo.py`; script sao lưu trước, giữ dữ liệu cũ và không tự nạp trong Docker init.
+
 Chuyển tài khoản đã đăng ký thành admin bằng [script và hướng dẫn chuyển quyền](../docs/CHUYEN_QUYEN_ADMIN.md). Không chạy UPDATE role riêng lẻ; admin trước chuyển về user trong cùng transaction.
 
 Tin phòng chỉ hiện trên trang khách khi đã đăng, phòng còn trống và cơ sở hoạt động.
@@ -17,6 +19,7 @@ Migration cho database đã cài (chạy bằng owner, chạy lại được, kh
 | `10_property_maps.sql` | Liên kết Google Maps của cơ sở |
 | `11_room_listing_sync.sql` | Tin phòng tự tạm ẩn khi có hợp đồng, tự công khai khi trả phòng; phòng đã có hợp đồng không đổi cơ sở |
 | `12_favorite_rooms.sql` | Cột `users.favorite_rooms` cho trang Phòng yêu thích (không thêm bảng) |
+| `17_identity_card_files.sql` | Loại tệp riêng tư `identity_card` cho ảnh CCCD 2 mặt; trigger `protect_user` kiểm tra ảnh trong `users.identity_documents` (không thêm bảng hay cột) |
 | `13_room_address_and_schedule.sql` | Địa chỉ tỉnh/phường mới, địa chỉ riêng của phòng, trạng thái cọc giữ phòng và lịch nhắc 1–31 |
 | `14_apipay.sql` | Hai bảng kỹ thuật lưu yêu cầu QR và webhook ApiPay |
 | `15_same_day_checkout.sql` | Trả trong ngày nhận phòng, đóng người ở cùng và quyết toán không phát sinh phí; không thêm bảng |

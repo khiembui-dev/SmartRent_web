@@ -11,6 +11,7 @@ export const ROUTES = [
   site('/rooms/:slug', () => import('../pages/customer/rooms/detail.js')),
   site('/favorites', () => import('../pages/customer/favorites.js')),
   site('/contact', () => import('../pages/customer/contact.js')),
+  member('/my-room', () => import('../pages/customer/my-room/index.js')),
   member('/invoices', () => import('../pages/customer/invoices/list.js')),
   member('/invoices/:id/pay', () => import('../pages/customer/invoices/payment.js')),
   member('/invoices/:id', () => import('../pages/customer/invoices/detail.js')),

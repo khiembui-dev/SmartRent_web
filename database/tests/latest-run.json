@@ -1,9 +1,9 @@
 {
-  "database": "smartrent_check_aab1eb2d74ff",
+  "database": "smartrent_check_b66d0161ef39",
   "postgres": "16.13 (Debian 16.13-1.pgdg13+1)",
   "tables": 13,
   "acceptance": {
-    "passed": 103,
+    "passed": 106,
     "checks": [
       "Admin not deleted",
       "Allocation cannot exceed amount",
@@ -20,6 +20,9 @@
       "Cannot delete issued invoice",
       "Cannot delete referenced photo",
       "Case insensitive room code",
+      "CCCD photo must be an identity_card file",
+      "CCCD photo must exist",
+      "CCCD photo of identity_card file is accepted",
       "Checkin cannot take other hold",
       "Confirmed payment immutable",
       "Confirmed receipt cannot overpay",

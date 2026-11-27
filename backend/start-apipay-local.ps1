@@ -6,6 +6,12 @@ $dll = Join-Path $project 'bin/Debug/net10.0/SmartRent.Api.dll'
 $privateFolder = Split-Path -Parent (Get-ApiPayPrivatePath)
 New-Item -ItemType Directory -Path $privateFolder -Force | Out-Null
 $config = Read-ApiPayLocalConfig
+# WebhookId/WebhookSecret thuộc production khi ProductionWebhookUrl có giá trị. Khi đó máy local dùng webhook RIÊNG
+# (LocalWebhookId/LocalWebhookSecret) chạy song song và tuyệt đối không PATCH webhook production.
+$sideBySide = [bool]$config.ProductionWebhookUrl
+$idField = if ($sideBySide) { 'LocalWebhookId' } else { 'WebhookId' }
+$secretField = if ($sideBySide) { 'LocalWebhookSecret' } else { 'WebhookSecret' }
+if ($sideBySide -and $config[$idField] -and $config[$idField] -eq $config.WebhookId) { throw 'Local webhook ID equals the production webhook ID. Refusing to modify production.' }
 if (-not $config.AccessKey -or -not $config.SecretKey) {
     $access = Read-Host 'ApiPay access key (hidden)' -AsSecureString
     $secret = Read-Host 'ApiPay secret key (hidden)' -AsSecureString
@@ -71,20 +77,22 @@ if (-not $tunnel -or -not $config.WebhookUrl) {
     Save-ApiPayLocalConfig $config
 }
 
+if ($sideBySide -and $config.WebhookUrl -eq $config.ProductionWebhookUrl) { throw 'Local webhook URL equals the production URL. Refusing to modify production.' }
 $registration = @{ webhookUrl=$config.WebhookUrl; bankPublicIds=@($config.BankPublicId); isActive=$true; timeoutSeconds=10 }
-if ($config.WebhookId -and $config.WebhookSecret) {
-    $null = Invoke-ApiPayClientRequest -Config $config -Path ('/v1/client/webhooks/' + $config.WebhookId) -Method PATCH -Body $registration
+if ($config[$idField] -and $config[$secretField]) {
+    $null = Invoke-ApiPayClientRequest -Config $config -Path ('/v1/client/webhooks/' + $config[$idField]) -Method PATCH -Body $registration
 }
 else {
     # Quick Tunnel DNS may need a few seconds. Recover an already-created resource before retrying registration.
     # No payment-request POST is retried here; this only registers the webhook configuration.
     $registered = $false
-    for ($attempt=0; $attempt -lt 3; $attempt++) {
+    # Tunnel mới cần vài giây để DNS lên; ApiPay trả 400 nếu chưa phân giải được URL.
+    for ($attempt=0; $attempt -lt 8; $attempt++) {
         $listed = Invoke-ApiPayClientRequest -Config $config -Path '/v1/client/webhooks?limit=50'
         $owned = @($listed.data.data | Where-Object { $_.webhookUrl -eq $config.WebhookUrl })
         if ($owned.Count -eq 1 -and $owned[0].secret) {
-            $config.WebhookId=$owned[0].id
-            $config.WebhookSecret=ConvertTo-SecureString $owned[0].secret -AsPlainText -Force
+            $config[$idField]=$owned[0].id
+            $config[$secretField]=ConvertTo-SecureString $owned[0].secret -AsPlainText -Force
             $registered=$true
             break
         }
@@ -92,14 +100,14 @@ else {
         try {
             $created = Invoke-ApiPayClientRequest -Config $config -Path '/v1/client/webhooks' -Method POST -Body $registration
             if (-not $created.data.id -or -not $created.data.secret) { throw 'ApiPay did not return a webhook ID and secret.' }
-            $config.WebhookId = $created.data.id
-            $config.WebhookSecret = ConvertTo-SecureString $created.data.secret -AsPlainText -Force
+            $config[$idField] = $created.data.id
+            $config[$secretField] = ConvertTo-SecureString $created.data.secret -AsPlainText -Force
             $created = $null
             $registered = $true
             break
         } catch {
-            if ($attempt -eq 2) { throw }
-            Start-Sleep -Seconds 2
+            if ($attempt -eq 7) { throw }
+            Start-Sleep -Seconds 4
         }
     }
     if (-not $registered) { throw 'Webhook registration did not complete.' }
@@ -111,7 +119,11 @@ $names = @('APIPAY_ACCESS_KEY','APIPAY_SECRET_KEY','APIPAY_WEBHOOK_SECRET','APIP
 $previous = @{}
 foreach ($key in $names) { $previous[$key]=[Environment]::GetEnvironmentVariable($key,'Process') }
 try {
-    Set-ApiPayProcessEnvironment $config
+    # Backend local kiểm chữ ký bằng secret của webhook local, không dùng secret của production.
+    $runtime = $config.Clone()
+    $runtime.WebhookSecret = $config[$secretField]
+    Set-ApiPayProcessEnvironment $runtime
+    $runtime = $null
     $env:APIPAY_WEBHOOK_LISTENER_PORT = '5081'
     $env:ASPNETCORE_ENVIRONMENT = 'Development'
     $api = Start-Process -FilePath dotnet -ArgumentList @(('"'+$dll+'"'),'--urls','http://127.0.0.1:5080;http://127.0.0.1:5081','--contentRoot',('"'+$project+'"')) -WindowStyle Hidden -WorkingDirectory $project -RedirectStandardOutput (Join-Path $privateFolder 'api.out.log') -RedirectStandardError (Join-Path $privateFolder 'api.err.log') -PassThru

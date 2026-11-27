@@ -21,6 +21,14 @@ SELECT pg_temp.reject('Role immutable',$q$UPDATE users SET role='admin' WHERE co
 SELECT pg_temp.ok('Favorite rooms default to empty list',(SELECT bool_and(jsonb_typeof(favorite_rooms)='array') FROM users));
 SELECT pg_temp.reject('Favorite rooms must be a list',$q$UPDATE users SET favorite_rooms='{}' WHERE code='KH-001'$q$,'users_favorite_rooms_check');
 SELECT pg_temp.reject('At most 100 favorite rooms',$q$UPDATE users SET favorite_rooms=(SELECT jsonb_agg(jsonb_build_object('roomId',gen_random_uuid(),'savedAt',now())) FROM generate_series(1,101)) WHERE code='KH-001'$q$,'users_favorite_rooms_check');
+INSERT INTO files(uploaded_by,storage_key,file_name,content_type,byte_size,visibility,purpose,scan_status)
+ SELECT id,'test/cccd-front.jpg','cccd-front.jpg','image/jpeg',10,'private','identity_card','clean' FROM users WHERE code='KH-001';
+INSERT INTO files(uploaded_by,storage_key,file_name,content_type,byte_size,visibility,purpose,scan_status)
+ SELECT id,'test/other.jpg','other.jpg','image/jpeg',10,'private','other','clean' FROM users WHERE code='KH-001';
+SELECT pg_temp.reject('CCCD photo must be an identity_card file',$q$UPDATE users SET identity_documents=jsonb_build_array(jsonb_build_object('type','cccd','frontFileId',(SELECT id FROM files WHERE storage_key='test/other.jpg'))) WHERE code='KH-001'$q$,'invalid_identity_file');
+SELECT pg_temp.reject('CCCD photo must exist',$q$UPDATE users SET identity_documents=jsonb_build_array(jsonb_build_object('type','cccd','backFileId',gen_random_uuid())) WHERE code='KH-001'$q$,'invalid_identity_file');
+UPDATE users SET identity_documents=jsonb_build_array(jsonb_build_object('type','cccd','frontFileId',(SELECT id FROM files WHERE storage_key='test/cccd-front.jpg'))) WHERE code='KH-001';
+SELECT pg_temp.ok('CCCD photo of identity_card file is accepted',(SELECT identity_documents->0->>'frontFileId'=(SELECT id::text FROM files WHERE storage_key='test/cccd-front.jpg') FROM users WHERE code='KH-001'));
 SELECT pg_temp.reject('Admin not deleted',$q$DELETE FROM users WHERE role='admin'$q$,'cannot_delete_admin');
 SELECT pg_temp.reject('Login requires credentials',$q$UPDATE users SET login_enabled=true WHERE code='KH-003'$q$,'23514');
 SELECT pg_temp.reject('Unique normalized email',$q$INSERT INTO users(display_name,email) VALUES('Dup',' USER@example.test ')$q$,'23505');

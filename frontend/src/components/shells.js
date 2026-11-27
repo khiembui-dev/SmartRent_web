@@ -8,6 +8,7 @@ import { formatRelative } from '../utils/date.js';
 import { formatPhone, initials } from '../utils/format.js';
 import { html, setHtml } from '../utils/html.js';
 import { mountChatWidget } from './chat-widget.js';
+import { mountIdentityBanner } from './identity-banner.js';
 import { toast } from './dialogs.js';
 import { ADMIN_NAV, CUSTOMER_NAV } from './nav-config.js';
 import { icon } from './ui.js';
@@ -288,6 +289,7 @@ export function mountCustomerShell(root) {
       <nav class="sr-site-nav" aria-label="Điều hướng chính">${items.map((i) => navLink(i, 'sr-site-link'))}</nav>
       <div class="sr-site-actions">${customerAccount()}</div>
     </header>
+    <div data-identity-banner></div>
     <main id="main" class="sr-site-main" tabindex="-1"></main>
     ${customerFooter(items)}
     <nav class="sr-site-tabbar sr-no-print" aria-label="Điều hướng nhanh">${items.map((i) => navLink(i, 'sr-site-tab', true))}</nav>
@@ -304,7 +306,9 @@ export function mountCustomerShell(root) {
   // Admin xem trang khách không dùng trợ lý khách (máy chủ cũng từ chối); admin có trợ lý riêng trong /admin.
   if (!session.isAdmin) mountChatWidget(root, { audience: 'customer' });
   const refreshNotifications = session.isCustomer ? wireNotifications(root, '') : () => {};
-  return { outlet: root.querySelector('#main'), setActive: (path) => setActiveLinks(root, path), refresh: refreshNotifications, invalidateCounts() {} };
+  // Khách chưa tải đủ 2 mặt CCCD được nhắc ở mọi trang (trừ trang tài khoản, nơi có sẵn ô tải ảnh).
+  const identityBanner = session.isCustomer ? mountIdentityBanner(root.querySelector('[data-identity-banner]')) : null;
+  return { outlet: root.querySelector('#main'), setActive: (path) => { setActiveLinks(root, path); identityBanner?.setPath(path); }, refresh: refreshNotifications, invalidateCounts() {} };
 }
 
 // ------------------------------------------------------------ xác thực

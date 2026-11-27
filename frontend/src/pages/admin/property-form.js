@@ -36,17 +36,21 @@ export default async function PropertyFormPage(ctx) {
     title: isEdit ? `Sửa ${property.name}` : 'Thêm cơ sở',
     breadcrumbs: [{ label: 'Cơ sở', href: '/admin/properties' }, { label: isEdit ? property.name : 'Thêm cơ sở' }],
   })}
-  <form id="property-form" class="ad-form" novalidate>
+  <form id="property-form" class="ad-form ad-form-property" novalidate>
     <div class="ad-form-main">
       ${formAlert()}
-      <section class="sr-panel"><div class="sr-panel-head"><h2>Thông tin cơ sở</h2></div><div class="sr-panel-body">${renderFields(infoFields, values)}</div></section>
-      <section class="sr-panel"><div class="sr-panel-head"><h2>Địa chỉ và vị trí bản đồ</h2></div><div class="sr-panel-body" data-address-editor></div></section>
-      <section class="sr-panel"><div class="sr-panel-head"><h2>Giá điện, nước và dịch vụ</h2><span class="sr-panel-note">Nhập 0 nếu không thu khoản đó</span></div>
+      <div class="ad-form-col">
+      <section class="sr-panel" data-section="info"><div class="sr-panel-head"><h2>Thông tin cơ sở</h2></div><div class="sr-panel-body">${renderFields(infoFields, values)}</div></section>
+      <section class="sr-panel" data-section="rates"><div class="sr-panel-head"><h2>Giá điện, nước và dịch vụ</h2><span class="sr-panel-note">Nhập 0 nếu không thu khoản đó</span></div>
         <div class="sr-panel-body">${renderFields(rateFields, values)}
           ${isEdit ? html`<div class="mt-3">${note('Giá mới áp dụng từ hôm nay cho các kỳ chưa tạo hóa đơn. Hóa đơn đã phát hành và hợp đồng đã chốt giá không đổi.')}</div>` : ''}</div></section>
+      </div>
+      <div class="ad-form-col">
+      <section class="sr-panel" data-section="address"><div class="sr-panel-head"><h2>Địa chỉ và vị trí bản đồ</h2></div><div class="sr-panel-body" data-address-editor></div></section>
+      </div>
       <div class="ad-savebar">
-        <a class="btn btn-outline-secondary" href="${link(back)}">Hủy</a>
         <button type="submit" class="btn btn-primary">${icon('check2')} ${isEdit ? 'Lưu thay đổi' : 'Thêm cơ sở'}</button>
+        <a class="btn btn-outline-secondary" href="${link(back)}">Hủy</a>
       </div>
     </div>
   </form>`);

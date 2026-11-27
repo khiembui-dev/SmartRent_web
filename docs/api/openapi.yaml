@@ -2854,6 +2854,15 @@ paths:
           required: false
           schema:
             type: string
+        - name: identity
+          in: query
+          required: false
+          description: "missing = chưa đủ ảnh CCCD 2 mặt; complete = đã đủ 2 mặt."
+          schema:
+            type: string
+            enum:
+              - missing
+              - complete
         - name: portal
           in: query
           required: false
@@ -4988,6 +4997,131 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/billing-periods/{id}/invoice-previews:
+    post:
+      tags:
+        - Công tơ và kỳ tính tiền
+      summary: Xem trước hóa đơn trước khi xuất
+      description: >-
+        Tính hóa đơn tháng bằng đúng bộ tính lúc phát hành nhưng không ghi dữ liệu. Có thể gửi kèm số điện nước đang nhập (chưa lưu).
+        Trả các khoản thu nhóm theo tiền phòng / điện nước / phí dịch vụ, chỉ số đầu cuối, trung bình 3 kỳ trước, lỗi chặn xuất,
+        cảnh báo (dùng bất thường, tính theo ngày, hợp đồng hết hạn), nợ các hóa đơn trước và tiền cọc đang giữ.
+      operationId: postBillingPeriodInvoicePreviews
+      x-actor: Chủ trọ (admin)
+      x-permission: billing.read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              required:
+                - items
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    required:
+                      - tenancyId
+                    properties:
+                      tenancyId:
+                        type: string
+                        format: uuid
+                      readings:
+                        type: object
+                        description: Số điện nước đang nhập, chưa lưu. Bỏ trống thì dùng số đã lưu.
+                        properties:
+                          electricity:
+                            type: number
+                            minimum: 0
+                          water:
+                            type: number
+                            minimum: 0
+      responses:
+        "200":
+          description: Bản xem trước của từng phòng và tổng các hóa đơn xuất được.
+          content:
+            "application/json":
+              schema:
+                type: object
+                required:
+                  - items
+                  - summary
+                properties:
+                  periodId:
+                    type: string
+                    format: uuid
+                  summary:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+                      issuable:
+                        type: integer
+                      total:
+                        type: integer
+                        format: int64
+                        x-unit: VND
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - tenancyId
+                        - status
+                        - lines
+                        - total
+                        - blockers
+                        - warnings
+                        - canIssue
+                      properties:
+                        tenancyId:
+                          type: string
+                          format: uuid
+                        status:
+                          type: string
+                          enum:
+                            - preview
+                            - issued
+                            - error
+                        canIssue:
+                          type: boolean
+                        total:
+                          type: integer
+                          format: int64
+                          x-unit: VND
+                        lines:
+                          type: array
+                          items:
+                            type: object
+                        blockers:
+                          type: array
+                          items:
+                            type: object
+                        warnings:
+                          type: array
+                          items:
+                            type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/v1/billing-periods/{id}/lock:
     post:
       tags:
@@ -8509,6 +8643,7 @@ paths:
                 purpose:
                   type: string
                   enum:
+                    - identity_card
                     - identity_front
                     - identity_back
                     - contract_signed
@@ -9114,6 +9249,11 @@ paths:
       x-actor: Khách thuê (qua tenants.user_id)
       security:
         - bearerAuth: []
+      parameters:
+        - name: currentOnly
+          in: query
+          description: Chỉ các phòng mà khách đang ở tại ngày hiện tại.
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: Danh sách (không phân trang, tập nhỏ).
@@ -9137,6 +9277,12 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: includeRoom
+          in: query
+          description: Bổ sung thông tin phòng đang thuê và chỉ số điện nước theo tháng từ hóa đơn đã phát hành.
+          schema:
+            type: boolean
+            default: false
         - name: id
           in: path
           required: true
@@ -9764,6 +9910,73 @@ paths:
                 $ref: "#/components/schemas/FavoriteIds"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/v1/tenants/{tenantId}/identity-card:
+    put:
+      tags:
+        - Khách thuê
+      summary: Cập nhật ảnh CCCD của khách (admin)
+      description: Đặt hoặc gỡ ảnh CCCD mặt trước/sau. Có khóa với UUID tệp (purpose identity_card, riêng tư) là đặt ảnh, có khóa với null là gỡ, không có khóa là giữ nguyên. Khách thấy ảnh này ngay ở trang tài khoản.
+      operationId: putTenantIdentityCard
+      x-actor: Chủ trọ (admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/IdentityCardPatch"
+      responses:
+        "200":
+          description: Tình trạng ảnh CCCD sau khi cập nhật.
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/IdentityCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/portal/identity-card:
+    put:
+      tags:
+        - Cổng khách thuê
+      summary: Khách tự cập nhật ảnh CCCD
+      description: Khách chỉ dùng được ảnh do chính mình tải lên (purpose identity_card). Cùng dữ liệu với API của admin nên admin thấy ngay ở hồ sơ khách.
+      operationId: putPortalIdentityCard
+      x-actor: Khách (người đăng nhập là chủ hồ sơ)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/IdentityCardPatch"
+      responses:
+        "200":
+          description: Tình trạng ảnh CCCD sau khi cập nhật.
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/IdentityCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 components:
   securitySchemes:
     bearerAuth:
@@ -15366,6 +15579,59 @@ components:
           type: integer
         count:
           type: integer
+    IdentityCardPatch:
+      type: object
+      properties:
+        frontFileId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Tệp mặt trước; null để gỡ.
+        backFileId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: Tệp mặt sau; null để gỡ.
+    IdentityCard:
+      type: object
+      required:
+        - hasFront
+        - hasBack
+        - complete
+      properties:
+        frontFileId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        backFileId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        hasFront:
+          type: boolean
+        hasBack:
+          type: boolean
+        complete:
+          type: boolean
+          description: true khi đủ cả hai mặt.
+        updatedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        updatedBy:
+          type:
+            - string
+            - "null"
+          enum:
+            - customer
+            - admin
+            - null
+          description: Ai cập nhật lần cuối.
     FavoriteIds:
       type: object
       required:
@@ -16251,6 +16517,15 @@ components:
           description: Không có giá trị trong dữ liệu mẫu; xem mô tả nghiệp vụ.
         note:
           type: string
+    RoomMeterIntervals:
+      type: array
+      description: Các cặp chỉ số của cùng một công tơ trong kỳ, theo thứ tự ghi. Khi thay công tơ, cộng mức tiêu thụ của từng cặp.
+      items:
+        type: object
+        required: [start, end]
+        properties:
+          start: { type: [number, "null"] }
+          end: { type: [number, "null"] }
     PortalTenancy:
       type: object
       required:
@@ -16274,6 +16549,29 @@ components:
         - contracts
         - handovers
       properties:
+        rentedRoom:
+          description: Chỉ trả khi includeRoom=true và khách đang ở trong phòng. Người ở cùng chỉ xem các kỳ bắt đầu từ ngày vào ở.
+          type: object
+          properties:
+            name: { type: string }
+            roomType: { type: string }
+            areaM2: { type: number }
+            capacity: { type: integer }
+            floorLabel: { type: [string, "null"] }
+            description: { type: [string, "null"] }
+            rulesText: { type: [string, "null"] }
+            amenities: { type: array, items: { type: object } }
+            address: { type: object }
+            moveInOn: { type: string, format: date }
+            startsOn: { type: string, format: date }
+            monthlyReadings:
+              type: array
+              items:
+                type: object
+                properties:
+                  month: { type: string, format: date }
+                  electricity: { $ref: "#/components/schemas/RoomMeterIntervals" }
+                  water: { $ref: "#/components/schemas/RoomMeterIntervals" }
         id:
           type: string
           format: uuid

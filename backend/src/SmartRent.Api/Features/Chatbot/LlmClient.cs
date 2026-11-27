@@ -77,9 +77,8 @@ public sealed class OpenAiCompatibleLlmClient(HttpClient http, IOptions<ChatbotO
             var text = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
-                // Nội dung lỗi của nhà cung cấp chỉ ghi log (đã cắt ngắn), không trả cho trình duyệt.
-                logger.LogWarning("AI provider returned HTTP {Status}: {Body}", (int)response.StatusCode,
-                    text.Length > 500 ? text[..500] : text);
+                // Provider có thể phản chiếu khóa hoặc nội dung request trong lỗi; chỉ ghi status cố định.
+                logger.LogWarning("AI provider returned HTTP {Status}", (int)response.StatusCode);
                 throw response.StatusCode switch
                 {
                     HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>

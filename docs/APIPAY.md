@@ -6,6 +6,10 @@ Máy local đã được bật ApiPay ngày 14/11/2026: khóa xác thực đư�
 
 ## Chạy lại trên máy anh
 
+**Sau deploy VPS 14/11/2026:** webhook thật đã chuyển sang `https://hhmkk.id.vn/api/v1/apipay/webhook`. Trong config private, `WebhookId`/`WebhookSecret` là của production và launcher **không bao giờ sửa** webhook đó. Xem [hướng dẫn VPS](DEPLOY_VPS.md).
+
+**Thử thanh toán thật trên máy local (từ 27/11/2026):** `start-apipay-local.ps1` tạo một webhook **riêng** cho máy local (`LocalWebhookId`/`LocalWebhookSecret`) trỏ vào tunnel, chạy song song với webhook production. ApiPay gửi mỗi giao dịch tới cả hai: bên nào có yêu cầu QR khớp mã hóa đơn thì ghi thu, bên kia đưa vào đối soát (thông báo "Khoản ApiPay cần đối chiếu"). Vì vậy khoản chuyển thử ở local sẽ hiện một mục cần đối chiếu trên production, và ngược lại. Thử xong chạy `.\backend\stop-apipay-local.ps1`: script tắt webhook local, dừng tunnel và API; sau đó chạy backend bình thường bằng `dotnet run --project backend/src/SmartRent.Api` (ApiPay tắt).
+
 Khóa API và webhook secret đã lưu bằng **DPAPI của Windows** ngoài repository, tại `%LOCALAPPDATA%\SmartRent\payments\apipay.credentials.clixml`. Chỉ tài khoản Windows đã lưu mới giải mã được. Không chép khóa vào `.env`, frontend hay GitHub.
 
 Từ thư mục gốc dự án:
@@ -135,6 +139,7 @@ Frontend dùng `VITE_DATA_SOURCE=api` và proxy hiện có tới `http://127.0.0
 | `ApiPaySetup.cs` | Đăng ký HttpClient không log, proxy tin cậy, giới hạn listener webhook và background worker. |
 | `backend/tools/ApiPay.Local.psm1` | Lưu/đọc DPAPI ngoài source, gọi API đăng ký webhook và truyền env cho backend. |
 | `backend/start-apipay-local.ps1` | Bật local, kiểm tra cloudflared chính thức, đăng ký/cập nhật webhook và khởi động server. |
+| `backend/stop-apipay-local.ps1` | Tắt webhook riêng của máy local (không đụng production), dừng tunnel và API do launcher chạy. |
 | `backend/configure-apipay-local.ps1` | Nhập hoặc đổi khóa kín trong terminal và kiểm tra tài khoản ngân hàng. |
 | `PortalApiPayController.cs` | GET/POST yêu cầu thanh toán cho khách sở hữu hóa đơn. |
 | `AdminApiPayController.cs` | Danh sách ngoại lệ, thử đối soát lại, liên kết phiếu thu đúng giao dịch. |

@@ -130,4 +130,6 @@ Các mảng history/status_history do trigger nối sự kiện tối thiểu g�
 
 users.identity_documents chỉ chứa bản hiển thị đã che và trạng thái xác minh, không lưu số CCCD rõ. Backend lọc dữ liệu riêng tư trước khi tạo DTO.
 
+users.identity_documents có thêm phần tử ảnh CCCD: `{"type":"cccd","frontFileId":uuid,"backFileId":uuid,"updatedAt":timestamptz,"updatedBy":"customer"|"admin"}`. Hai ảnh là tệp `files.purpose='identity_card'` (riêng tư, chỉ chủ hồ sơ và admin xem qua link ký có hạn); trigger `protect_user` từ chối tệp không đúng loại hoặc không tồn tại. Khách ghi qua `PUT /api/v1/portal/identity-card`, admin qua `PUT /api/v1/tenants/{id}/identity-card`; hai bên ghi cùng một chỗ. Số CCCD vẫn không được lưu.
+
 users.favorite_rooms là danh sách phòng yêu thích của khách: `[{"roomId": uuid, "savedAt": timestamptz}]`, mới lưu đứng đầu, tối đa 100 phần tử (CHECK). Chỉ API `/api/v1/portal/favorites` ghi cột này và luôn ghi cho người đang đăng nhập; chỉ thêm được phòng đang công khai. Phòng đã lưu sau đó có người thuê hoặc bị ẩn vẫn nằm trong mảng để khách tự bỏ lưu.

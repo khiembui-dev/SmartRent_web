@@ -1,7 +1,8 @@
-// Khách thuê: quản lý tài khoản khách, tìm theo tên/điện thoại/phòng, mở hồ sơ để sửa thông tin và đổi mật khẩu.
+// Khách thuê: tìm theo tên/điện thoại/phòng, xem phòng đang thuê, công nợ và tình trạng ảnh CCCD; mở hồ sơ để xem hợp đồng, phòng, hóa đơn và sửa thông tin.
 import { rowActions } from '../../components/admin-kit.js';
 import { badge, options } from '../../components/badges.js';
 import { toast } from '../../components/dialogs.js';
+import { identityBadge } from '../../components/identity-card.js';
 import { mountList } from '../../components/list-page.js';
 import { icon, link, pageHeader, person, plate } from '../../components/ui.js';
 import { tenantsApi } from '../../services/api.js';
@@ -25,19 +26,20 @@ export default function TenantsPage(ctx) {
       { name: 'q', type: 'search', label: 'Tìm khách', placeholder: 'Tên, mã khách, điện thoại, email, phòng' },
       { name: 'propertyId', type: 'property' },
       { name: 'residenceStatus', type: 'select', label: 'Tình trạng ở', options: options('residence') },
-      { name: 'portal', type: 'select', label: 'Tài khoản', options: [{ value: 'yes', label: 'Đã có tài khoản' }, { value: 'no', label: 'Chưa có tài khoản' }] },
+      { name: 'identity', type: 'select', label: 'Ảnh CCCD', options: [{ value: 'missing', label: 'Chưa đủ 2 mặt' }, { value: 'complete', label: 'Đã đủ 2 mặt' }] },
     ],
     quick: [
       { label: 'Đang ở', params: { residenceStatus: 'active' } },
       { label: 'Còn nợ', params: { debt: 'outstanding' } },
       { label: 'Có đề nghị sửa hồ sơ', params: { profileRequests: 'pending' } },
+      { label: 'Thiếu ảnh CCCD', params: { identity: 'missing' } },
     ],
     columns: [
       { title: 'Khách thuê', sortKey: 'fullName', render: (t) => html`<a class="ad-person-link" href="${link(`/admin/tenants/${t.id}`)}">${person(t.fullName, t.code)}</a>` },
-      { title: 'Liên hệ', render: (t) => html`<span class="num">${formatPhone(t.phone)}</span><div class="small text-muted-sr">${t.email || ''}</div>` },
-      { title: 'Tài khoản', render: (t) => (t.hasPortalAccount ? html`<span class="sr-badge tone-ok">Đã có tài khoản</span>` : html`<span class="sr-badge tone-muted">Chưa có tài khoản</span>`) },
-      { title: 'Phòng đang thuê', render: (t) => (t.currentTenancy ? html`${plate(t.currentTenancy.room)}${t.currentTenancy.role === 'resident' ? html` <span class="small text-muted-sr">ở cùng</span>` : ''}` : html`<span class="text-muted-sr">—</span>`) },
+      { title: 'Liên hệ', render: (t) => html`<span class="num">${t.phone ? formatPhone(t.phone) : html`<span class="text-muted-sr">Chưa có số</span>`}</span><div class="small text-muted-sr text-truncate">${t.email || ''}</div>` },
+      { title: 'Phòng đang thuê', render: (t) => (t.currentTenancy ? html`${plate(t.currentTenancy.room)}${t.currentTenancy.room.propertyName ? html`<div class="small text-muted-sr">${t.currentTenancy.room.propertyName}${t.currentTenancy.role === 'resident' ? ' · ở cùng' : ''}</div>` : ''}` : html`<span class="text-muted-sr">—</span>`) },
       { title: 'Còn nợ', sortKey: 'outstandingAmount', className: 'text-end', render: (t) => html`${moneyCell(t.outstandingAmount, { danger: true })}${t.overdueAmount ? html`<div class="small text-danger">Quá hạn</div>` : ''}` },
+      { title: 'Ảnh CCCD', render: (t) => identityBadge(t.identityCard) },
       { title: 'Tình trạng', render: (t) => html`${badge('residence', t.residenceStatus)}${t.hasPendingProfileRequest ? html` <span class="sr-badge tone-wash no-dot">Đề nghị sửa</span>` : ''}` },
       { title: '', className: 'text-end ad-actions-col', priority: 2, render: (t) => rowActions([{ href: `/admin/tenants/${t.id}`, label: `Xem hồ sơ ${t.fullName}`, icon: 'eye' }]) },
     ],
@@ -46,7 +48,7 @@ export default function TenantsPage(ctx) {
     rowHref: (t) => `/admin/tenants/${t.id}`,
     exportSpec: {
       kind: 'tenants', filename: 'khach-thue',
-      columns: [{ label: 'Mã', key: 'code' }, { label: 'Họ tên', key: 'fullName' }, { label: 'Điện thoại', key: 'phone' }, { label: 'Email', key: 'email' }, { label: 'Phòng', value: (t) => t.currentTenancy?.room?.code || '' }, { label: 'Tình trạng', key: 'residenceStatus' }, { label: 'Còn nợ', key: 'outstandingAmount' }],
+      columns: [{ label: 'Mã', key: 'code' }, { label: 'Họ tên', key: 'fullName' }, { label: 'Điện thoại', key: 'phone' }, { label: 'Email', key: 'email' }, { label: 'Phòng', value: (t) => t.currentTenancy?.room?.code || '' }, { label: 'Ảnh CCCD', value: (t) => (t.identityCard?.complete ? 'Đủ 2 mặt' : t.identityCard?.hasFront || t.identityCard?.hasBack ? 'Thiếu 1 mặt' : 'Chưa có') }, { label: 'Tình trạng', key: 'residenceStatus' }, { label: 'Còn nợ', key: 'outstandingAmount' }],
     },
     empty: { title: 'Chưa có khách thuê', text: 'Hồ sơ khách được tạo khi khách đăng ký hoặc khi lập hợp đồng.' },
   });

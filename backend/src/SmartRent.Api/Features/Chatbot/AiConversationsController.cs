@@ -132,7 +132,7 @@ public sealed class ChatConversationApi(IChatConversationStore store, ChatOrches
         }
         catch (LlmException e)
         {
-            logger.LogWarning(e, "Chatbot AI provider failure ({Code}) for user {UserId}", e.Code, actor.UserId);
+            logger.LogWarning("Chatbot AI provider failure ({Code}) for user {UserId}", e.Code, actor.UserId);
             return e.Code switch
             {
                 "ai_not_configured" => Problem(c, 503, "ai_not_configured", "Chưa kết nối dịch vụ trợ lý AI."),

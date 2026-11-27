@@ -1,6 +1,7 @@
 // Tính tiền phòng: chọn cơ sở và tháng → xem số tháng trước → nhập số tháng này → tạo hóa đơn.
 // Hóa đơn tạo ra được phát hành ngay nên xuất hiện ở trang Hóa đơn và trong tài khoản khách đang ở phòng đó.
-// Số trên bảng chỉ là tạm tính để xem trước; tổng tiền chính thức do máy chủ chốt khi tạo hóa đơn.
+// Số trên bảng chỉ là tạm tính. Nút Xem hóa đơn mở bản xem trước do máy chủ tính bằng đúng bộ tính lúc xuất (kể cả số đang gõ),
+// kèm kiểm tra bất thường; admin xuất hóa đơn ngay từ bản xem trước.
 import { invoiceBadges, propertySelect } from '../../components/admin-kit.js';
 import { confirmDialog, errorDialog, infoDialog, reasonDialog, runAction, toast } from '../../components/dialogs.js';
 import { formModal, openModal } from '../../components/modal.js';
@@ -13,6 +14,7 @@ import { uuid } from '../../utils/ids.js';
 import { formatNumber, formatVnd, parseDecimal } from '../../utils/money.js';
 import { html, setHtml } from '../../utils/html.js';
 import { bindActions, dataChanged, tenantCell } from './common.js';
+import { openInvoicePreview } from './invoice-preview.js';
 
 const KINDS = { electricity: { name: 'điện', unit: 'kWh' }, water: { name: 'nước', unit: 'm³' } };
 const TAB_GROUPS = {
@@ -88,13 +90,30 @@ export default async function BillingPage(ctx) {
 
   const groupTotal = (rows) => rows.reduce((sum, r) => sum + (r.estimate?.total || 0), 0);
   const rowsOfTab = (key) => (key ? sheet.rows.filter((r) => TAB_GROUPS[key].includes(r.group)) : sheet.rows);
-  const invoiceable = () => sheet.rows.filter((r) => ['ready', 'draft'].includes(r.group) && !r.problems.length);
 
   const typedValue = (b) => {
     const raw = (typed.get(b.meterId) || '').trim();
     if (!raw) return null;
     const value = parseDecimal(raw);
     return value == null || Number.isNaN(value) ? NaN : value;
+  };
+
+  const metersOf = (row) => Object.values(row.readings).filter(Boolean);
+  const hasTyped = (row) => metersOf(row).some((b) => !b.current && (typed.get(b.meterId) || '').trim());
+  /** Số đang gõ (chưa lưu) của một phòng để máy chủ tính bản xem trước. Trả null nếu có số sai định dạng. */
+  const typedReadings = (row) => {
+    const readings = {};
+    for (const [kind, block] of Object.entries(row.readings)) {
+      if (!block || block.current) continue;
+      const value = typedValue(block);
+      if (value == null) continue;
+      if (Number.isNaN(value)) {
+        rowErrors.set(block.meterId, 'Số chưa hợp lệ. Dùng dấu phẩy cho phần thập phân.');
+        return null;
+      }
+      readings[kind] = value;
+    }
+    return readings;
   };
 
   /** Lượng dùng hiển thị: số đã lưu, hoặc số đang gõ trừ số tháng trước. */
@@ -159,18 +178,21 @@ export default async function BillingPage(ctx) {
   const totalCell = (row) => {
     if (row.invoice?.status === 'issued') return html`<strong class="num">${formatVnd(row.invoice.totalAmount)}</strong>`;
     const e = estimateOf(row);
-    return html`<button type="button" class="ad-total ${e.complete ? '' : 'is-partial'}" data-action="breakdown" data-id="${row.tenancy.id}" aria-label="Xem chi tiết tạm tính phòng ${row.room.code}">
+    return html`<button type="button" class="ad-total ${e.complete ? '' : 'is-partial'}" data-action="preview" data-id="${row.tenancy.id}" aria-label="Xem trước hóa đơn phòng ${row.room.code}">
       <strong class="num">${formatVnd(e.total)}</strong><small>${e.complete ? 'Tạm tính' : 'Chưa gồm điện nước'}</small></button>`;
   };
 
+  const previewButton = (row) => html`<button type="button" class="btn btn-link btn-sm px-0 ad-preview-link" data-action="preview" data-id="${row.tenancy.id}">${icon('file-earmark-text')} Xem hóa đơn</button>`;
   const actionCell = (row) => {
     if (row.invoice?.status === 'issued') {
       return html`<a class="fw-semibold" href="${link(`/admin/invoices/${row.invoice.id}`)}">${row.invoice.code}</a><div class="mt-1">${invoiceBadges(row.invoice)}</div>`;
     }
-    if (row.group === 'blocked') return html`<span class="sr-badge tone-danger">Cần xử lý</span>`;
-    if (row.group === 'missing_readings') return html`<span class="sr-badge tone-wash">Chưa nhập số</span>`;
-    if (row.problems.length || locked() || !can.invoices) return html`<span class="sr-badge tone-muted">Đủ số</span>`;
-    return html`<button type="button" class="btn btn-outline-primary btn-sm" data-action="create-one" data-id="${row.tenancy.id}">Tạo hóa đơn</button>`;
+    let state;
+    if (row.group === 'blocked') state = html`<span class="sr-badge tone-danger">Cần xử lý</span>`;
+    else if (row.group === 'missing_readings') state = hasTyped(row) ? html`<span class="sr-badge tone-info">Đã nhập, chưa lưu</span>` : html`<span class="sr-badge tone-wash">Chưa nhập số</span>`;
+    else if (row.problems.length || locked() || !can.invoices) state = html`<span class="sr-badge tone-muted">Đủ số</span>`;
+    else state = html`<button type="button" class="btn btn-outline-primary btn-sm" data-action="create-one" data-id="${row.tenancy.id}">Tạo hóa đơn</button>`;
+    return html`<div class="ad-bill-actions">${state}${previewButton(row)}</div>`;
   };
 
   const rowHtml = (row) => html`<tr data-tenancy="${row.tenancy.id}">
@@ -178,7 +200,7 @@ export default async function BillingPage(ctx) {
     <td data-label="Điện (kWh)">${meterCell(row, 'electricity')}</td>
     <td data-label="Nước (m³)">${meterCell(row, 'water')}</td>
     <td data-label="Tổng tiền" class="text-end" data-total="${row.tenancy.id}">${totalCell(row)}</td>
-    <td data-label="Hóa đơn" class="text-end">${actionCell(row)}</td>
+    <td data-label="Hóa đơn" class="text-end" data-actions="${row.tenancy.id}">${actionCell(row)}</td>
   </tr>${row.problems.filter((p) => !['missing_reading'].includes(p.code)).length ? html`<tr class="ad-led-problem"><td colspan="5">${icon('exclamation-triangle')} ${row.problems.filter((p) => p.code !== 'missing_reading').map((p) => p.message).join(' ')}
     ${row.problems.some((p) => p.code === 'unsigned_contract') && session.can('contracts.sign') ? html`<a href="${link(`/admin/contracts/new?tenancyId=${row.tenancy.id}`)}">Bổ sung hợp đồng</a>` : ''}</td></tr>` : ''}`;
 
@@ -186,14 +208,14 @@ export default async function BillingPage(ctx) {
     const bar = ctx.outlet.querySelector('[data-bar]');
     if (!bar) return;
     const entered = [...typed.values()].filter((v) => v.trim()).length;
-    const count = invoiceable().length;
     bar.querySelector('[data-entered]').textContent = entered ? `${entered} số chưa lưu` : 'Không có số chưa lưu';
     const save = bar.querySelector('[data-action="save"]');
     if (save) save.disabled = !entered;
     const create = bar.querySelector('[data-action="create-all"]');
     if (create) {
-      create.disabled = !count && !entered;
-      create.textContent = entered ? 'Lưu số và tạo hóa đơn' : `Tạo hóa đơn${count ? ` cho ${count} phòng` : ''}`;
+      const candidates = previewCandidates().length;
+      create.disabled = !candidates;
+      setHtml(create, html`${icon('file-earmark-text')} ${candidates ? `Xem trước và xuất hóa đơn (${candidates} phòng)` : 'Xem trước và xuất hóa đơn'}`);
     }
   };
 
@@ -278,9 +300,9 @@ export default async function BillingPage(ctx) {
   };
 
   /** Lưu các số đang nhập. Trả false khi còn dòng lỗi để luồng tạo hóa đơn dừng lại. */
-  const saveTyped = async () => {
+  const saveTyped = async (onlyMeters = null) => {
     rowErrors.clear();
-    const allTyped = [...typed.entries()].filter(([, v]) => v.trim());
+    const allTyped = [...typed.entries()].filter(([meterId, v]) => v.trim() && (!onlyMeters || onlyMeters.has(meterId)));
     if (!allTyped.length) return true;
     const blocks = sheet.rows.flatMap((r) => Object.values(r.readings).filter(Boolean));
     let bad = 0;
@@ -316,16 +338,16 @@ export default async function BillingPage(ctx) {
     return !failed.length;
   };
 
-  const createInvoices = async (rows) => {
+  const createInvoices = async (rows, { confirm = true } = {}) => {
     const total = groupTotal(rows);
-    const ok = await confirmDialog({
+    const ok = !confirm || await confirmDialog({
       title: rows.length === 1 ? `Tạo hóa đơn phòng ${rows[0].room.code}?` : `Tạo ${rows.length} hóa đơn ${monthLabel(sheet.period.monthStart).toLowerCase()}?`,
       html: html`<p class="mb-1">Tổng tạm tính <strong>${formatVnd(total)}</strong>.</p><p class="mb-0">Hóa đơn gửi vào tài khoản khách ngay. Sau khi tạo, muốn đổi tiền phải dùng điều chỉnh hoặc hủy hóa đơn.</p>`,
       confirmText: 'Tạo hóa đơn',
     });
-    if (!ok) return;
+    if (!ok) return false;
     const result = await runAction(() => invoicesApi.createBatch({ periodId: sheet.period.id, action: 'issue', tenancyIds: rows.map((r) => r.tenancy.id) }, uuid()));
-    if (!result) return;
+    if (!result) return false;
     const { succeeded, failed } = result.summary;
     if (failed) {
       await infoDialog({ title: `Đã tạo ${succeeded} hóa đơn, ${failed} phòng lỗi`, icon: 'warning', html: html`<ul class="text-start mb-0">${result.items.filter((i) => i.status === 'failed').map((i) => html`<li>${i.room}: ${i.message}</li>`)}</ul>` });
@@ -335,6 +357,44 @@ export default async function BillingPage(ctx) {
     dataChanged();
     await loadPeriods();
     await loadSheet();
+    return !failed;
+  };
+
+  /** Phòng nên có trong bản xem trước cả tháng: chưa phát hành và đã đủ số (đã lưu hoặc đang gõ). */
+  const previewCandidates = () => (sheet ? sheet.rows.filter((r) => r.invoice?.status !== 'issued' && r.group !== 'blocked' && (['ready', 'draft'].includes(r.group) || hasTyped(r))) : []);
+
+  /** Mở bản xem trước cho các phòng; số điện nước đang gõ được tính luôn mà chưa lưu. */
+  const openPreview = async (rows) => {
+    const items = [];
+    for (const row of rows) {
+      const readings = typedReadings(row);
+      if (!readings) {
+        renderSheet();
+        toast(`Số điện nước phòng ${row.room.code} chưa hợp lệ, xem dòng được đánh dấu`, 'warning');
+        return;
+      }
+      items.push({ tenancyId: row.tenancy.id, readings });
+    }
+    const result = await runAction(() => periodsApi.invoicePreviews(sheet.period.id, { items }));
+    if (!result) return;
+    openInvoicePreview({
+      previews: result.items,
+      monthStart: sheet.period.monthStart,
+      canIssue: can.invoices && !locked(),
+      onIssue: issueFromPreview,
+    });
+  };
+
+  /** Xuất hóa đơn đã xem trước: lưu số đang gõ của đúng các phòng đó rồi phát hành, không hỏi lại. */
+  const issueFromPreview = async (previews) => {
+    const ids = new Set(previews.filter((p) => p.canIssue).map((p) => p.tenancyId));
+    if (!ids.size) return false;
+    const meters = new Set(sheet.rows.filter((r) => ids.has(r.tenancy.id)).flatMap((r) => metersOf(r).map((b) => b.meterId)));
+    if (!(await saveTyped(meters))) return false;
+    const rows = sheet.rows.filter((r) => ids.has(r.tenancy.id) && ['ready', 'draft'].includes(r.group) && !r.problems.length);
+    if (rows.length < ids.size) toast(`${ids.size - rows.length} phòng không còn đủ điều kiện xuất sau khi lưu số, đã bỏ qua`, 'warning');
+    if (!rows.length) return false;
+    return createInvoices(rows, { confirm: false });
   };
 
   // ---------------------------------------------------------------- sự kiện
@@ -380,6 +440,7 @@ export default async function BillingPage(ctx) {
     const block = row.readings[el.dataset.kind];
     setHtml(sheetEl.querySelector(`[data-use="${el.dataset.meter}"]`), useText(block, el.dataset.kind));
     setHtml(sheetEl.querySelector(`[data-total="${row.tenancy.id}"]`), totalCell(row));
+    setHtml(sheetEl.querySelector(`[data-actions="${row.tenancy.id}"]`), actionCell(row));
     renderBar();
   };
   const onKeydown = (event) => {
@@ -413,37 +474,20 @@ export default async function BillingPage(ctx) {
     save: saveTyped,
     'open-period': openPeriod,
     'create-all': async () => {
-      if (!(await saveTyped())) return;
-      const rows = invoiceable();
+      const rows = previewCandidates();
       if (!rows.length) {
-        toast('Chưa có phòng đủ số để tạo hóa đơn', 'info');
+        toast('Chưa có phòng đủ số để xem trước và xuất hóa đơn', 'info');
         return;
       }
-      await createInvoices(rows);
+      await openPreview(rows);
+    },
+    preview: async (btn) => {
+      const row = sheet.rows.find((r) => r.tenancy.id === btn.dataset.id);
+      if (row) await openPreview([row]);
     },
     'create-one': async (btn) => {
       const row = sheet.rows.find((r) => r.tenancy.id === btn.dataset.id);
       await createInvoices([row]);
-    },
-    breakdown: (btn) => {
-      const row = sheet.rows.find((r) => r.tenancy.id === btn.dataset.id);
-      const e = row.estimate;
-      const metered = Object.keys(KINDS).map((kind) => {
-        const block = row.readings[kind];
-        if (!block) return null;
-        const use = usageOf(block);
-        const price = e.unitPrices[kind];
-        return { label: `Tiền ${KINDS[kind].name}`, text: use == null ? 'Chưa có số tháng này' : `${formatNumber(use, 3)} ${KINDS[kind].unit} × ${formatVnd(price)}`, amount: use == null || use < 0 ? null : Math.round(use * (price ?? 0)) };
-      }).filter(Boolean);
-      const est = estimateOf(row);
-      openModal({
-        title: `Tạm tính phòng ${row.room.code}`,
-        body: html`<ul class="ad-breakdown">
-          ${e.lines.filter((l) => !l.metered).map((l) => html`<li><span>${l.description}</span><strong class="num">${formatVnd(l.amount)}</strong></li>`)}
-          ${metered.map((m) => html`<li><span>${m.label}<small>${m.text}</small></span><strong class="num">${m.amount == null ? '—' : formatVnd(m.amount)}</strong></li>`)}
-          <li class="is-total"><span>Tổng tạm tính</span><strong class="num">${formatVnd(est.total)}</strong></li></ul>
-          <p class="small text-muted-sr mb-0 mt-3">Số chính thức do máy chủ chốt khi tạo hóa đơn. Giá lấy theo hợp đồng, sau đó tới giá riêng của phòng và giá cơ sở.</p>`,
-      });
     },
     correct: async (btn) => {
       const result = await formModal({

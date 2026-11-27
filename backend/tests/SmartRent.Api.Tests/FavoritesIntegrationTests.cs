@@ -40,7 +40,12 @@ public class FavoritesIntegrationTests
         return list;
     }
 
-    private static JsonObject Body(IActionResult result) => Assert.IsType<JsonObject>(Assert.IsType<OkObjectResult>(result).Value);
+    private static JsonObject Body(IActionResult result)
+    {
+        if (result is not OkObjectResult ok)
+            throw new Xunit.Sdk.XunitException("Không phải 200: " + JsonSerializer.Serialize((result as ObjectResult)?.StatusCode) + " " + JsonSerializer.Serialize((result as ObjectResult)?.Value));
+        return Assert.IsType<JsonObject>(ok.Value);
+    }
     private static List<string> Ids(IActionResult result) => Body(result)["roomIds"]!.AsArray().Select(x => x!.GetValue<string>()).ToList();
     private static (int Status, string? Code) Problem(IActionResult result)
     {

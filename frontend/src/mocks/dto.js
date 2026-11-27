@@ -124,6 +124,14 @@ export function tenancyBrief(db, tenancy, today) {
   };
 }
 
+/** Ảnh CCCD 2 mặt của khách (giống projection identityCard của backend). */
+export function identityCardOf(db, tenantId) {
+  const doc = db.identityDocuments.find((d) => d.tenantId === tenantId && d.documentType === 'cccd');
+  const front = doc?.frontFileId || null;
+  const back = doc?.backFileId || null;
+  return { frontFileId: front, backFileId: back, hasFront: Boolean(front), hasBack: Boolean(back), complete: Boolean(front && back), updatedAt: doc?.cardUpdatedAt || null, updatedBy: doc?.cardUpdatedBy || null };
+}
+
 export function tenantSummary(db, t, today) {
   const asRep = db.tenancies.filter((x) => x.representativeTenantId === t.id).sort((a, b) => compareIso(b.plannedMoveIn, a.plannedMoveIn));
   const asResident = db.residents.filter((r) => r.tenantId === t.id && (!r.leftOn || r.leftOn > today)).map((r) => find(db.tenancies, r.tenancyId)).filter((x) => x && ['active', 'planned'].includes(x.status));
@@ -141,6 +149,7 @@ export function tenantSummary(db, t, today) {
     currentTenancy: shown ? { id: shown.id, status: shown.status, role: current ? 'representative' : 'resident', room: roomRef(db, tenancyContext(db, shown).room) } : null,
     outstandingAmount: debt.outstandingAmount, overdueAmount: debt.overdueAmount, overdueCount: debt.overdueCount,
     identityVerified: db.identityDocuments.some((d) => d.tenantId === t.id && d.verifiedAt),
+    identityCard: identityCardOf(db, t.id),
     hasPendingProfileRequest: db.profileChangeRequests.some((p) => p.tenantId === t.id && p.status === 'pending'),
     createdAt: t.createdAt,
   };

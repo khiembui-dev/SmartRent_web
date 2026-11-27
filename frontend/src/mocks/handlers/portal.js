@@ -5,8 +5,10 @@ import { addDays, compareIso, formatDateTime, isIsoDate } from '../../utils/date
 import { viewingTimeError } from '../../utils/viewing.js';
 import { conflict, fail, listResponse, rule, validator } from '../respond.js';
 import { contractStatus, createPayment, depositHeld, find, must, nextCode, notify, roomRates, staffWith, tenancyContext } from '../engine.js';
-import { invoiceDetail, invoiceSummary, paymentSummary, propertyRef, roomRef, tenantRef, ticketDetail, ticketSummary, userRef, versionDto } from '../dto.js';
+import { identityCardOf, invoiceDetail, invoiceSummary, paymentSummary, propertyRef, roomRef, tenantRef, ticketDetail, ticketSummary, userRef, versionDto } from '../dto.js';
 import { createTenantRecord } from './leasing.js';
+import { setIdentityCard } from './tenants.js';
+import { isCurrentStay, rentedRoom } from './rented-room.js';
 import { availability, card as publicCard, findPublishedListing, publishedListings } from './public.js';
 import { addTicketMessage, createTicket } from './support.js';
 
@@ -22,10 +24,12 @@ function repTenancyIds(ctx) {
   return new Set(memberships(ctx).filter((m) => m.role === 'representative').map((m) => m.tenancy.id));
 }
 
-function tenancyView(ctx, { tenancy, role, resident }) {
+function tenancyView(ctx, { tenancy, role, resident }, currentRoom = false) {
   const { db, today } = ctx;
   const c = tenancyContext(db, tenancy);
-  const contract = db.contracts.filter((k) => k.tenancyId === tenancy.id).sort((a, b) => compareIso(b.createdAt, a.createdAt))[0];
+  const contracts = db.contracts.filter(k => k.tenancyId === tenancy.id).sort((a, b) => compareIso(b.createdAt, a.createdAt));
+  const contract = currentRoom ? contracts.find(k => contractStatus(db, k, today).status === 'active')
+    || contracts.find(k => db.contractVersions.some(v => v.contractId === k.id && v.signedAt)) : contracts[0];
   const cs = contract ? contractStatus(db, contract, today) : null;
   const isRep = role === 'representative';
   return {
@@ -157,10 +161,13 @@ export default function register(r) {
     profiles: ctx.tenantRecords.map((t) => ({
       id: t.id, code: t.code, fullName: t.fullName, email: t.email, phone: t.phone, dateOfBirth: t.dateOfBirth, address: t.address,
       emergencyContactName: t.emergencyContactName, emergencyContactPhone: t.emergencyContactPhone, organizationName: find(ctx.db.organizations, t.organizationId).name,
+      identityCard: identityCardOf(ctx.db, t.id),
       identityDocuments: ctx.db.identityDocuments.filter((d) => d.tenantId === t.id).map((d) => ({ id: d.id, documentType: d.documentType, numberMasked: d.numberMasked, verified: Boolean(d.verifiedAt), expiresOn: d.expiresOn })),
       changeRequests: ctx.db.profileChangeRequests.filter((p) => p.tenantId === t.id).sort((a, b) => compareIso(b.createdAt, a.createdAt)).map((p) => ({ ...p, reviewedBy: userRef(ctx.db, p.reviewedBy) })),
     })),
   }), { auth: 'customer' });
+
+  r.put('/api/v1/portal/identity-card', (ctx) => setIdentityCard(ctx, ctx.tenantRecords[0], ctx.body, 'customer'), { auth: 'customer' });
 
   r.post('/api/v1/portal/profile-change-requests', (ctx) => {
     const b = ctx.body;
@@ -192,20 +199,26 @@ export default function register(r) {
     return req;
   }, { auth: 'customer' });
 
-  r.get('/api/v1/portal/tenancies', (ctx) => memberships(ctx).map((m) => tenancyView(ctx, m)).sort((a, b) => compareIso(b.plannedMoveIn, a.plannedMoveIn)), { auth: 'customer' });
+  r.get('/api/v1/portal/tenancies', (ctx) => {
+    const currentOnly = String(ctx.query.currentOnly) === 'true';
+    return memberships(ctx).filter(m => !currentOnly || isCurrentStay(m, ctx.today))
+      .map(m => tenancyView(ctx, m, currentOnly)).sort((a, b) => compareIso(b.plannedMoveIn, a.plannedMoveIn));
+  }, { auth: 'customer' });
 
   r.get('/api/v1/portal/tenancies/:id', (ctx) => {
-    const m = memberships(ctx).find((x) => x.tenancy.id === ctx.params.id);
+    const includeRoom = String(ctx.query.includeRoom) === 'true';
+    const m = memberships(ctx).find(x => x.tenancy.id === ctx.params.id && (!includeRoom || isCurrentStay(x, ctx.today)));
     if (!m) fail(404, 'not_found', 'Không tìm thấy đợt thuê.');
     const { db } = ctx;
-    const view = tenancyView(ctx, m);
+    const view = tenancyView(ctx, m, includeRoom);
     const contracts = db.contracts.filter((k) => k.tenancyId === m.tenancy.id);
     return {
       ...view,
-      residents: db.residents.filter((x) => x.tenancyId === m.tenancy.id).map((x) => ({ fullName: find(db.tenants, x.tenantId).fullName, joinedOn: x.joinedOn, leftOn: x.leftOn, relationship: x.relationship })),
+      ...(includeRoom ? { rentedRoom: rentedRoom(ctx, m) } : {}),
+      residents: includeRoom && !view.financeVisible ? [] : db.residents.filter((x) => x.tenancyId === m.tenancy.id).map((x) => ({ fullName: find(db.tenants, x.tenantId).fullName, joinedOn: x.joinedOn, leftOn: x.leftOn, relationship: x.relationship })),
       contracts: contracts.map((k) => ({
         id: k.id, code: k.code, status: contractStatus(db, k, ctx.today).status,
-        versions: db.contractVersions.filter((x) => x.contractId === k.id && x.signedAt).sort((a, b) => a.versionNo - b.versionNo).map((x) => {
+        versions: includeRoom && !view.financeVisible ? [] : db.contractVersions.filter((x) => x.contractId === k.id && x.signedAt).sort((a, b) => a.versionNo - b.versionNo).map((x) => {
           const dto = versionDto(db, x);
           // Người ở cùng thấy thời hạn và điều khoản, không thấy bảng giá/cọc của người đại diện.
           return m.role === 'representative' ? dto : { ...dto, rates: [], requiredDeposit: null, files: [] };

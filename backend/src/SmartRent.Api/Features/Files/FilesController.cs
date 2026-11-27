@@ -18,7 +18,7 @@ public sealed class FilesController(AuthSessionService sessions, TicketFileStore
     public Task<IActionResult> Upload([FromForm] IFormFile file, [FromForm] string purpose,
         [FromForm] string visibility, CancellationToken ct) => RunAsync(null, async actor =>
     {
-        if (purpose is not ("ticket" or "avatar" or "room_image" or "contract_signed" or "contract_attachment" or "payment_proof"))
+        if (purpose is not ("ticket" or "avatar" or "room_image" or "contract_signed" or "contract_attachment" or "payment_proof" or "identity_card"))
             throw TicketRules.Invalid("purpose", "Mục đích tải lên không hợp lệ.");
         if (purpose is "room_image" or "contract_signed" or "contract_attachment" && actor.Role != "admin")
             throw new TicketException(403, "admin_required", "Chỉ chủ trọ được tải loại tệp này.");
@@ -65,7 +65,7 @@ public sealed class FilesController(AuthSessionService sessions, TicketFileStore
     public async Task<IActionResult> Public(Guid id, CancellationToken ct)
     {
         await using var cmd = db.CreateCommand("""
-          select f.storage_key,f.content_type from smartrent.files f where f.id=@id
+          select f.storage_key,f.content_type,f.byte_size from smartrent.files f where f.id=@id
             and f.visibility='public' and f.scan_status='clean' and (exists (
               select 1 from smartrent.rooms r join smartrent.properties p on p.id=r.property_id
               where r.listing_status='published' and p.is_active and r.images @> jsonb_build_array(jsonb_build_object('fileId',f.id::text)))
@@ -76,9 +76,10 @@ public sealed class FilesController(AuthSessionService sessions, TicketFileStore
         if (!await reader.ReadAsync(ct))
             return NotFound();
         var key = reader.GetString(0);
-        if (!Guid.TryParseExact(key, "N", out _))
+        var storageName = TicketFileStore.StorageName(id, key, reader.GetInt64(2));
+        if (storageName is null)
             return NotFound();
-        var path = Path.Combine(environment.ContentRootPath, "App_Data", "ticket-files", key);
+        var path = Path.Combine(environment.ContentRootPath, "App_Data", "ticket-files", storageName);
         if (!System.IO.File.Exists(path))
             return NotFound();
         Response.Headers["X-Content-Type-Options"] = "nosniff";

@@ -99,6 +99,54 @@ public sealed class BillingPeriodsController(NpgsqlDataSource db) : BusinessCont
         var stats = new JsonObject { ["tenancyCount"] = rows.Count, ["blocked"] = Count("blocked"), ["missingReadings"] = Count("missing_readings"), ["readyToDraft"] = Count("ready"), ["drafts"] = Count("draft"), ["issuedUnpaid"] = Count("issued_unpaid"), ["issuedPartial"] = Count("issued_partial"), ["paid"] = Count("paid") };
         return new JsonObject { ["period"] = period, ["rows"] = rows, ["stats"] = stats };
     }
+    // Xem trước hóa đơn trước khi xuất: tính bằng đúng bộ tính lúc phát hành, có thể kèm số điện nước đang gõ (chưa lưu). Không ghi database.
+    [HttpPost("{id:guid}/invoice-previews")]
+    public Task<IActionResult> Previews(Guid id, JsonElement body, CancellationToken ct) => Run(true, async (c, t, a) =>
+    {
+        var b = Object(body);
+        var items = b["items"]?.AsArray() ?? throw Invalid("Cần danh sách phòng cần xem trước.");
+        if (items.Count is 0 or > 200)
+            throw Invalid("Chọn từ 1 đến 200 phòng.");
+        var period = await Row(c, t, "select to_jsonb(b)::text from billing_periods b where id=@id", ct, "id", id);
+        var previews = new JsonArray();
+        foreach (var item in items)
+        {
+            var tenancy = item.Id("tenancyId");
+            var typed = new Dictionary<string, decimal>();
+            foreach (var kind in new[] { "electricity", "water" })
+            {
+                var node = item?["readings"]?[kind];
+                if (node is null)
+                    continue;
+                if (!decimal.TryParse(node.ToString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) || value < 0 || decimal.Round(value, 3) != value)
+                    throw Invalid("Chỉ số " + (kind == "electricity" ? "điện" : "nước") + " phải là số không âm, tối đa 3 chữ số thập phân.");
+                typed[kind] = value;
+            }
+            await t.SaveAsync("preview", ct);
+            try
+            {
+                previews.Add(await InvoicePreview.Build(c, t, period, tenancy, typed, ct));
+                await t.ReleaseAsync("preview", ct);
+            }
+            catch (Exception e) when (e is LeaseHttpException or PostgresException)
+            {
+                // Một phòng lỗi không làm hỏng bản xem trước của các phòng khác.
+                await t.RollbackAsync("preview", ct);
+                previews.Add(new JsonObject
+                {
+                    ["tenancyId"] = tenancy, ["status"] = "error", ["canIssue"] = false, ["total"] = 0, ["lines"] = new JsonArray(), ["warnings"] = new JsonArray(),
+                    ["blockers"] = new JsonArray(new JsonObject { ["code"] = "preview_failed", ["message"] = e is LeaseHttpException ? e.Message : "Không tính được hóa đơn cho phòng này." })
+                });
+            }
+        }
+        var ready = previews.Where(x => x?["canIssue"]?.GetValue<bool>() == true).ToList();
+        return new JsonObject
+        {
+            ["periodId"] = id,
+            ["items"] = previews,
+            ["summary"] = new JsonObject { ["count"] = previews.Count, ["issuable"] = ready.Count, ["total"] = ready.Sum(x => x.Number("total")) }
+        };
+    }, ct);
     [HttpPost("{id:guid}/lock")] public Task<IActionResult> Lock(Guid id, JsonElement body, CancellationToken ct) => State(id, true, null, ct);
     [HttpPost("{id:guid}/unlock")] public Task<IActionResult> Unlock(Guid id, JsonElement body, CancellationToken ct) => State(id, false, body.String("reason"), ct);
     private Task<IActionResult> State(Guid id, bool locked, string? reason, CancellationToken ct) => Run(true, async (c, t, a) =>

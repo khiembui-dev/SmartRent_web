@@ -74,7 +74,18 @@ try:
  inv=sheet['rows'][0]['invoice']['id'];state['invoice']=inv
  req('/meter-readings/'+inv+'/correct','POST',{'meterKind':'water','readingValue':23,'reason':'Correct water'})
  sheet=req('/billing-periods/'+pid+'/worksheet');assert sheet['rows'][0]['readings']['water']['current']['value']==23 and sheet['rows'][0]['readings']['electricity']['current']['value']==110
+ # Xem trước hóa đơn: không ghi dữ liệu, số chặn khi nhỏ hơn số cũ, tổng phải bằng đúng tổng sau khi xuất.
+ bad=req('/billing-periods/'+pid+'/invoice-previews','POST',{'items':[{'tenancyId':cid,'readings':{'electricity':5}}]})['items'][0]
+ assert not bad['canIssue'] and any(b['code']=='reading_below_previous' for b in bad['blockers']),bad
+ preview=req('/billing-periods/'+pid+'/invoice-previews','POST',{'items':[{'tenancyId':cid}]})
+ item=preview['items'][0];assert item['canIssue'] and item['status']=='preview' and preview['summary']['issuable']==1,item
+ assert item['total']==sum(l['amount'] for l in item['lines']) and {l['group'] for l in item['lines']}>={'rent','utility'},item['lines']
+ assert item['meters']['electricity']['usage']==10 and item['meters']['water']['usage']==3,item['meters']
+ assert req('/billing-periods/'+pid+'/worksheet')['rows'][0]['invoice']['status']=='draft'
  batch=req('/invoice-batches','POST',{'periodId':pid,'action':'issue','tenancyIds':[cid]},key=str(uuid.uuid4()));assert batch['summary']['succeeded']==1,batch
+ assert req('/invoices/'+inv)['totalAmount']==item['total'],(item['total'],req('/invoices/'+inv)['totalAmount'])
+ after=req('/billing-periods/'+pid+'/invoice-previews','POST',{'items':[{'tenancyId':cid}]})['items'][0]
+ assert after['status']=='issued' and not after['canIssue'] and after['total']==item['total'],after
  invoice=req('/invoices/'+inv);assert invoice['meterSegments'] and invoice['totalAmount']==506452,invoice['totalAmount']
  assert invoice['totalAmount']==req('/portal/invoices/'+inv,role='full')['totalAmount']
  print('PASS meter read, water-only correction, real prices/proration, issue invoice')

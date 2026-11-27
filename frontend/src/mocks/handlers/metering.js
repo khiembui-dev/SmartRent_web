@@ -1,10 +1,10 @@
 // Công tơ, chỉ số, thay công tơ, kỳ tính tiền (khóa/mở khóa có lý do) và bảng ghi chỉ số theo kỳ.
 import { uuid } from '../../utils/ids.js';
-import { compareIso, instantToIsoDate, isIsoDate, monthLabel, monthStart, nextMonthStart, rangesOverlap, vnDateTimeToInstant } from '../../utils/date.js';
+import { addDays, compareIso, instantToIsoDate, isIsoDate, monthLabel, monthStart, nextMonthStart, rangesOverlap, vnDateTimeToInstant } from '../../utils/date.js';
 import { lineAmount } from '../../utils/money.js';
 import { conflict, fail, listResponse, rule, validator } from '../respond.js';
 import {
-  activeTenancyOfRoom, audit, computeCharges, correctReading, currentMeter, effectiveRates, find, markDraftsStale, metersOfRoom, must, readingInUse,
+  activeTenancyOfRoom, audit, computeCharges, correctReading, currentMeter, depositHeld, effectiveRates, find, invoiceBalance, markDraftsStale, metersOfRoom, must, readingInUse,
   recordReading, tenancyContext, validReadings,
 } from '../engine.js';
 import { invoiceSummary, propertyRef, roomRef, tenancyBrief, userRef } from '../dto.js';
@@ -113,6 +113,74 @@ function worksheetRows(ctx, period) {
   }).sort((a, b) => a.room.code.localeCompare(b.room.code));
 }
 
+const METER_NAMES = { electricity: ['điện', 'kWh'], water: ['nước', 'm³'] };
+
+/** Bản xem trước hóa đơn (giống POST /billing-periods/{id}/invoice-previews của backend): không ghi dữ liệu. */
+function invoicePreview(ctx, period, row, typed, tenancyId) {
+  const { db, today } = ctx;
+  const empty = { tenancyId, status: 'error', canIssue: false, total: 0, lines: [], warnings: [], blockers: [{ code: 'not_found', message: 'Phòng không có trong tháng này.' }] };
+  if (!row) return empty;
+  const tenancy = find(db.tenancies, row.tenancy.id);
+  const c = tenancyContext(db, tenancy);
+  const blockers = [];
+  const warnings = [];
+  const from = tenancy.actualMoveIn > period.monthStart ? tenancy.actualMoveIn : period.monthStart;
+  const to = tenancy.actualMoveOut && tenancy.actualMoveOut < nextMonthStart(period.monthStart) ? tenancy.actualMoveOut : nextMonthStart(period.monthStart);
+  const types = new Map(db.chargeTypes.map((x) => [x.id, x]));
+  const base = {
+    tenancyId: row.tenancy.id, period: { id: period.id, monthStart: period.monthStart, status: period.status },
+    property: { id: c.property.id, name: c.property.name, address: [c.property.address?.line, c.property.address?.locality, c.property.address?.province].filter(Boolean).join(', ') },
+    room: { id: c.room.id, code: c.room.code, name: c.room.name }, tenant: { id: c.tenant.id, code: c.tenant.code, fullName: c.tenant.fullName, phone: c.tenant.phone, email: c.tenant.email },
+    contract: { id: tenancy.id, code: db.contracts.find((k) => k.tenancyId === tenancy.id)?.code || '' },
+    serviceFrom: from, serviceTo: to, issueOn: today, dueOn: addDays(today, 7), dueAfterDays: 7,
+  };
+  const debts = db.invoices.filter((i) => i.tenancyId === tenancy.id && i.status === 'issued' && i.id !== row.invoice?.id)
+    .map((i) => ({ i, b: invoiceBalance(db, i, today) })).filter(({ b }) => b.outstandingAmount > 0)
+    .map(({ i, b }) => ({ id: i.id, code: i.code, monthStart: i.serviceFrom, dueOn: i.dueOn, outstanding: b.outstandingAmount, isOverdue: Boolean(i.dueOn && i.dueOn < today) }));
+  const extras = { previousDebt: { total: debts.reduce((s, d) => s + d.outstanding, 0), invoices: debts }, depositHeld: depositHeld(db, tenancy.id) };
+  if (row.invoice?.status === 'issued') {
+    return { ...base, ...extras, status: 'issued', invoice: row.invoice, lines: [], meters: {}, total: row.invoice.totalAmount, canIssue: false, warnings,
+      blockers: [{ code: 'already_issued', message: `Hóa đơn ${row.invoice.code} đã phát hành nên không xuất lại.` }] };
+  }
+  if (period.status !== 'open') blockers.push({ code: 'period_locked', message: 'Tháng này đã khóa. Mở khóa tháng trước khi xuất hóa đơn.' });
+  const computed = computeCharges(db, tenancy.id, { from: period.monthStart, to: nextMonthStart(period.monthStart), periodId: period.id });
+  const lines = computed.lines.map((l) => {
+    const category = types.get(l.chargeTypeId)?.category || 'other';
+    return {
+      description: l.descriptionSnapshot.replace(/:.*$/, ''), category, group: category === 'rent' ? 'rent' : ['electricity', 'water'].includes(category) ? 'utility' : 'service',
+      unit: l.unitSnapshot, quantity: l.quantity, unitPrice: l.unitPrice, numerator: l.prorationNumerator, denominator: l.prorationDenominator,
+      prorated: l.prorationDenominator > 1 && l.prorationNumerator < l.prorationDenominator, oneTime: /một lần/.test(l.descriptionSnapshot), amount: lineAmount(l),
+    };
+  });
+  const meters = {};
+  let readingsOk = true;
+  for (const kind of ['electricity', 'water']) {
+    const block = row.readings[kind];
+    if (!block) { meters[kind] = null; continue; }
+    const [name, unit] = METER_NAMES[kind];
+    const unitPrice = row.estimate?.unitPrices?.[kind] ?? null;
+    const start = block.previous?.value ?? null;
+    const end = typed[kind] ?? block.current?.value ?? null;
+    const usage = start == null || end == null ? null : Math.round((end - start) * 1000) / 1000;
+    const average = block.averageConsumption;
+    if (start == null) { blockers.push({ code: 'missing_initial_reading', message: `Thiếu chỉ số ${name} đầu kỳ.` }); readingsOk = false; }
+    else if (end == null) blockers.push({ code: 'missing_reading', message: `Chưa nhập số ${name} tháng này.` });
+    else if (usage < 0) { blockers.push({ code: 'reading_below_previous', message: `Số ${name} mới nhỏ hơn số cũ.` }); readingsOk = false; }
+    else if (usage === 0) warnings.push({ level: 'warn', message: `Tháng này dùng 0 ${unit} ${name}. Kiểm tra lại số nếu phòng vẫn có người ở.` });
+    else if (average > 0 && (usage > average * 2 || usage < average * 0.3)) warnings.push({ level: 'warn', message: `Lượng ${name} ${usage} ${unit} bất thường so với trung bình ${average} ${unit}.` });
+    // Số đang gõ chưa có dòng tính tiền trong mock: thêm dòng điện/nước theo đơn giá đang áp dụng.
+    if (kind in typed && usage >= 0 && unitPrice != null && !lines.some((l) => l.category === kind)) {
+      lines.push({ description: `Tiền ${name}`, category: kind, group: 'utility', unit, quantity: usage, unitPrice, numerator: 1, denominator: 1, prorated: false, oneTime: false, amount: Math.round(usage * unitPrice) });
+    }
+    meters[kind] = { name, unit, unitPrice, start, end, usage, average, typed: kind in typed, anomaly: Boolean(usage > 0 && average > 0 && (usage > average * 2 || usage < average * 0.3)) };
+  }
+  computed.problems.filter((x) => !['missing_reading', 'missing_previous'].includes(x.code)).forEach((x) => blockers.push({ code: x.code, message: x.message }));
+  const shown = readingsOk ? lines : [];
+  if (extras.previousDebt.total > 0) warnings.push({ level: 'info', message: 'Khách còn nợ hóa đơn trước. Hóa đơn này chỉ gồm tiền tháng này; nợ cũ hiển thị để nhắc khách.' });
+  if (!blockers.length && !shown.length) blockers.push({ code: 'no_lines', message: 'Chưa có khoản thu nào cho tháng này.' });
+  return { ...base, ...extras, status: 'preview', meters, lines: shown, total: shown.reduce((s, l) => s + l.amount, 0), blockers, warnings, canIssue: !blockers.length };
+}
+
 function saveReading(ctx, input) {
   const { db } = ctx;
   const meter = must(db.meters, input.meterId, 'công tơ');
@@ -180,6 +248,16 @@ export default function register(r) {
     const q = ctx.query;
     const filtered = rows.filter((row) => (!q.group || row.group === q.group) && (!q.q || `${row.room.code} ${row.tenancy.representative.fullName}`.toLowerCase().includes(q.q.toLowerCase())));
     return { period: periodDto(ctx, period, false), stats: periodStats(ctx, period), rows: filtered };
+  }, { perm: 'billing.read' });
+
+  r.post('/api/v1/billing-periods/:id/invoice-previews', (ctx) => {
+    const period = periodInScope(ctx, ctx.params.id);
+    const rows = worksheetRows(ctx, period);
+    const list = Array.isArray(ctx.body?.items) ? ctx.body.items : [];
+    if (!list.length || list.length > 200) fail(422, 'validation_failed', 'Chọn từ 1 đến 200 phòng.');
+    const items = list.map((item) => invoicePreview(ctx, period, rows.find((x) => x.tenancy.id === item.tenancyId), item.readings || {}, item.tenancyId));
+    const ready = items.filter((x) => x.canIssue);
+    return { periodId: period.id, items, summary: { count: items.length, issuable: ready.length, total: ready.reduce((s, x) => s + x.total, 0) } };
   }, { perm: 'billing.read' });
 
   r.post('/api/v1/billing-periods/:id/lock', (ctx) => {

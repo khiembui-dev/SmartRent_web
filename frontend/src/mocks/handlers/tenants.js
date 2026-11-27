@@ -3,7 +3,7 @@ import { uuid } from '../../utils/ids.js';
 import { compareIso } from '../../utils/date.js';
 import { conflict, fail, listResponse, validator } from '../respond.js';
 import { audit, depositHeld, find, must, notify, queueEmail, tenancyContext } from '../engine.js';
-import { fileDto, invoiceSummary, paymentSummary, tenancyBrief, tenantSummary, ticketSummary, userRef } from '../dto.js';
+import { fileDto, identityCardOf, invoiceSummary, paymentSummary, tenancyBrief, tenantSummary, ticketSummary, userRef } from '../dto.js';
 import { propertyFilter, tenantInScope, tenantVisible } from '../scope.js';
 import { createTenantRecord, duplicateTenants } from './leasing.js';
 
@@ -40,6 +40,30 @@ function tenantDetail(ctx, t) {
   };
 }
 
+/** Ghi ảnh CCCD 2 mặt (khách tự tải hoặc admin tải thay): có khóa UUID là đặt, null là gỡ, không có khóa là giữ nguyên. */
+export function setIdentityCard(ctx, tenant, body, by) {
+  const sides = ['frontFileId', 'backFileId'].filter((k) => body && k in body);
+  if (!sides.length) fail(422, 'validation_failed', 'Chưa chọn ảnh CCCD nào để cập nhật.');
+  for (const side of sides) {
+    const fileId = body[side];
+    if (fileId == null) continue;
+    const file = find(ctx.db.files, fileId);
+    // Khách chỉ dùng được ảnh do chính mình tải lên; admin dùng được ảnh admin tải cho khách.
+    if (!file || file.kind !== 'identity_card' || file.visibility !== 'private' || (by === 'customer' && file.uploadedBy !== ctx.user.id)) {
+      fail(422, 'validation_failed', 'Ảnh CCCD chưa được tải lên hoặc không hợp lệ. Hãy chọn lại ảnh.');
+    }
+  }
+  let doc = ctx.db.identityDocuments.find((d) => d.tenantId === tenant.id && d.documentType === 'cccd');
+  if (!doc) {
+    doc = { id: uuid(), tenantId: tenant.id, documentType: 'cccd', numberMasked: null, issuedOn: null, issuingAuthority: null, expiresOn: null, frontFileId: null, backFileId: null, verifiedBy: null, verifiedAt: null };
+    ctx.db.identityDocuments.push(doc);
+  }
+  sides.forEach((side) => { doc[side] = body[side]; });
+  Object.assign(doc, { cardUpdatedAt: ctx.now, cardUpdatedBy: by });
+  audit(ctx.db, ctx, { action: 'identity_card.update', tableName: 'tenant_identity_documents', recordId: doc.id, after: { sides, by } });
+  return identityCardOf(ctx.db, tenant.id);
+}
+
 function validateTenant(ctx, b, existing) {
   const v = validator();
   v.required('fullName', b.fullName, 'Họ tên');
@@ -69,6 +93,7 @@ export default function register(r) {
         && (!q.debt || (q.debt === 'overdue' ? t.overdueAmount > 0 : q.debt === 'outstanding' ? t.outstandingAmount > 0 : t.outstandingAmount === 0))
         && (!allowed || (t.currentTenancy && allowed.has(find(ctx.db.rooms, t.currentTenancy.room.id).propertyId)))
         && (!q.portal || (q.portal === 'yes') === t.hasPortalAccount)
+        && (!q.identity || (q.identity === 'missing') !== t.identityCard.complete)
         && (!q.profileRequests || t.hasPendingProfileRequest),
       search: (t) => [t.code, t.fullName, t.email, t.phone, t.currentTenancy?.room?.code],
       sortable: ['code', 'fullName', 'outstandingAmount', 'createdAt'],
@@ -91,7 +116,7 @@ export default function register(r) {
     const before = { fullName: t.fullName, email: t.email, phone: t.phone };
     Object.assign(t, {
       fullName: b.fullName.trim(), email: b.email || null, phone: b.phone || null, dateOfBirth: b.dateOfBirth || null,
-      address: { line: b.addressLine ?? t.address.line, locality: b.locality ?? t.address.locality },
+      address: { line: 'addressLine' in b ? b.addressLine || null : t.address.line, locality: 'locality' in b ? b.locality || null : t.address.locality, province: 'province' in b ? b.province || null : t.address.province || null },
       emergencyContactName: b.emergencyContactName || null, emergencyContactPhone: b.emergencyContactPhone || null, notes: b.notes || null,
     });
     // Khách có tài khoản: họ tên, điện thoại và email đăng nhập đi cùng hồ sơ.
@@ -103,6 +128,8 @@ export default function register(r) {
     audit(ctx.db, ctx, { action: 'UPDATE', tableName: 'tenants', recordId: t.id, before, after: { fullName: t.fullName, email: t.email, phone: t.phone } });
     return tenantDetail(ctx, t);
   }, { perm: 'tenants.write' });
+
+  r.put('/api/v1/tenants/:id/identity-card', (ctx) => setIdentityCard(ctx, tenantInScope(ctx, ctx.params.id), ctx.body, 'admin'), { perm: 'tenants.write' });
 
   r.post('/api/v1/tenants/:id/identity-documents', (ctx) => {
     const t = tenantInScope(ctx, ctx.params.id);

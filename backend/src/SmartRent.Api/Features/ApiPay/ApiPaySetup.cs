@@ -15,7 +15,7 @@ public static class ApiPaySetup
         services.AddHostedService<ApiPayWorker>();
         services.Configure<ForwardedHeadersOptions>(o =>
         {
-            o.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+            o.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedFor;
             o.ForwardLimit = 1;
             o.KnownIPNetworks.Clear(); o.KnownProxies.Clear();
             // Chỉ tin proxy do chủ server khai báo; không tin X-Forwarded-Proto từ client bất kỳ.

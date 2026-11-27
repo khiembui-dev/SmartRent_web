@@ -1,6 +1,6 @@
 PostgreSQL 16.13 (Debian 16.13-1.pgdg13+1)
 13 tables
-103 SQL checks passed
+106 SQL checks passed
 10 business workflow scenarios passed
 3 two-connection races passed
 5 runtime privilege checks passed

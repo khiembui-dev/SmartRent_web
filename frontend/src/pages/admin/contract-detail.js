@@ -1,11 +1,13 @@
-// Hồ sơ hợp đồng: khách, phòng, thời hạn, tiền cọc, bảng giá chốt, tệp lưu trữ, hóa đơn.
+// Hồ sơ hợp đồng chia 3 mục: Tổng quan (khách, phòng, tiền cọc, giá chốt), Hóa đơn, Tệp và điều khoản. Mục đang xem lưu trong ?tab=.
 // Bản đã ký không sửa: gia hạn tạo phiên bản mới; kết thúc hợp đồng đi qua quyết toán trả phòng.
 import { invoiceBadges, statBand } from '../../components/admin-kit.js';
 import { badge, label as labelOf } from '../../components/badges.js';
 import { confirmDialog, reasonDialog, runAction, toast } from '../../components/dialogs.js';
 import { FormError } from '../../components/form.js';
 import { formModal, openModal } from '../../components/modal.js';
+import { bindTabs, tabBar, tabPanel } from '../../components/tabs.js';
 import { emptyState, errorState, icon, link, loadingBlock, note, pageHeader, plate } from '../../components/ui.js';
+import { replaceQuery } from '../../router/router.js';
 import { contractsApi, filesApi, tenanciesApi, tenancyRequestsApi } from '../../services/api.js';
 import { session } from '../../services/session.js';
 import { addDays, formatDate, todayIso } from '../../utils/date.js';
@@ -23,6 +25,8 @@ export default async function ContractDetailPage(ctx) {
   const id = ctx.params.id;
   const canWrite = session.can('contracts.write');
   let k;
+  let tab = ['overview', 'invoices', 'files'].includes(ctx.query.tab) ? ctx.query.tab : 'overview';
+  let cleanupTabs = null;
 
   const render = async () => {
     setHtml(ctx.outlet, loadingBlock(10));
@@ -41,6 +45,12 @@ export default async function ContractDetailPage(ctx) {
       ...k.attachments.map((a) => ({ file: a.file, fileKind: 'attachment', source: a.note || `Thêm ${formatDate(a.addedAt)}`, attachmentId: a.id })),
     ].filter((f) => f.file);
     const pendingRequests = k.requests.filter((r) => r.status === 'pending');
+    const tabs = [
+      { id: 'overview', label: 'Tổng quan', icon: 'card-list' },
+      { id: 'invoices', label: 'Hóa đơn', icon: 'receipt', count: k.invoices.length },
+      { id: 'files', label: 'Tệp và điều khoản', icon: 'folder2-open', count: files.length },
+    ];
+    if (!tabs.some((x) => x.id === tab)) tab = 'overview';
     setHtml(ctx.outlet, html`${pageHeader({
       title: `Hợp đồng ${k.code}`,
       titleExtra: badge('contract', k.status),
@@ -61,8 +71,11 @@ export default async function ContractDetailPage(ctx) {
     { label: 'Thời hạn còn lại', value: !active ? 'Đã kết thúc' : k.daysLeft == null ? '—' : k.daysLeft < 0 ? `Trễ ${-k.daysLeft} ngày` : `${k.daysLeft} ngày`, tone: k.stillOccupiedAfterExpiry ? 'danger' : k.expiring ? 'wash' : null },
     { label: 'Ngày lập hóa đơn', value: current ? `Ngày ${current.invoiceDay}` : '—', note: current ? `Hạn sau ${current.dueAfterDays} ngày` : '' },
   ])}
-    <div class="ad-grid">
-      <div class="ad-col-half"><section class="sr-panel h-100"><div class="sr-panel-head"><h2>Khách thuê</h2><div class="sr-panel-actions"><a class="ad-link" href="${link(`/admin/tenants/${k.tenant.id}`)}">Mở hồ sơ khách</a></div></div>
+    <div class="sr-tabset" data-tabset>
+      ${tabBar(tabs, tab, 'Các mục hợp đồng')}
+      ${tabPanel('overview', tab, html`
+        <div class="ad-pair">
+          <section class="sr-panel"><div class="sr-panel-head"><h2>Khách thuê</h2><div class="sr-panel-actions"><a class="ad-link" href="${link(`/admin/tenants/${k.tenant.id}`)}">Mở hồ sơ khách</a></div></div>
         <div class="sr-panel-body"><dl class="ad-kv">
           <div><dt>Họ tên</dt><dd><a class="fw-semibold" href="${link(`/admin/tenants/${k.tenant.id}`)}">${k.tenant.fullName}</a></dd></div>
           <div><dt>Mã khách</dt><dd>${k.tenant.code}</dd></div>
@@ -70,8 +83,8 @@ export default async function ContractDetailPage(ctx) {
           <div><dt>Email</dt><dd>${k.tenant.email || '—'}</dd></div>
           <div><dt>Giấy tờ</dt><dd>${k.tenant.identityNumber || '—'}</dd></div>
           <div><dt>Địa chỉ</dt><dd>${k.tenant.address?.line || '—'}</dd></div>
-        </dl></div></section></div>
-      <div class="ad-col-half"><section class="sr-panel h-100"><div class="sr-panel-head"><h2>Phòng thuê</h2><div class="sr-panel-actions"><a class="ad-link" href="${link(`/admin/rooms/${k.room.id}`)}">Mở trang phòng</a></div></div>
+        </dl></div></section>
+          <section class="sr-panel"><div class="sr-panel-head"><h2>Phòng thuê</h2><div class="sr-panel-actions"><a class="ad-link" href="${link(`/admin/rooms/${k.room.id}`)}">Mở trang phòng</a></div></div>
         <div class="sr-panel-body"><dl class="ad-kv">
           <div><dt>Phòng</dt><dd>${plate(k.room)} ${k.roomInfo.name}</dd></div>
           <div><dt>Cơ sở</dt><dd><a href="${link(`/admin/properties/${k.room.propertyId}`)}">${k.room.propertyName}</a></dd></div>
@@ -79,25 +92,10 @@ export default async function ContractDetailPage(ctx) {
           <div><dt>Diện tích</dt><dd>${k.roomInfo.areaM2} m², tối đa ${k.roomInfo.capacity} người</dd></div>
           <div><dt>Người ở cùng</dt><dd>${k.tenancy.residentsCount} người</dd></div>
           <div><dt>Ngày vào ở</dt><dd>${formatDate(k.tenancy.actualMoveIn)}${k.tenancy.actualMoveOut ? `, trả ${formatDate(k.tenancy.actualMoveOut)}` : ''}</dd></div>
-        </dl></div></section></div>
-      <div class="ad-col-main">
-        <section class="sr-panel"><div class="sr-panel-head"><h2>Tệp hợp đồng</h2><span class="sr-panel-note">${files.length} tệp</span>
-          ${canWrite && active ? html`<div class="sr-panel-actions"><button type="button" class="btn btn-outline-primary btn-sm" data-action="add-file">${icon('paperclip')} Thêm tệp</button></div>` : ''}</div>
-          ${files.length ? html`<ul class="ad-files">${files.map((f) => html`<li>${icon(fileIcon(f.file))}
-            <span class="ad-file-name"><strong>${f.file.fileName}</strong><small>${FILE_KIND[f.fileKind] || 'Tệp bổ sung'}, ${f.source}${f.file.scanStatus === 'missing' ? ', thiếu nội dung tệp' : ''}</small></span>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="view-file" data-id="${f.file.id}">Xem</button>
-            ${f.attachmentId && canWrite && active ? html`<button type="button" class="ad-icon-btn is-danger" data-action="remove-file" data-id="${f.attachmentId}" aria-label="Xóa tệp ${f.file.fileName}" title="Xóa tệp">${icon('trash3')}</button>` : ''}</li>`)}</ul>`
-    : emptyState({ iconName: 'paperclip', title: 'Chưa có tệp', text: 'Thêm ảnh hoặc PDF của hợp đồng.' })}
-        </section>
-        <section class="sr-panel"><div class="sr-panel-head"><h2>Hóa đơn của hợp đồng</h2></div>
-          ${k.invoices.length ? html`<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Mã</th><th>Hạn thanh toán</th><th class="text-end">Tổng</th><th class="text-end">Còn lại</th><th>Trạng thái</th></tr></thead><tbody>
-            ${k.invoices.map((i) => html`<tr><td><a class="fw-semibold" href="${link(`/admin/invoices/${i.id}`)}">${i.code}</a></td><td class="num">${formatDate(i.dueOn)}</td><td class="text-end num">${formatVnd(i.totalAmount)}</td><td class="text-end num">${formatVnd(i.outstandingAmount)}</td><td>${invoiceBadges(i)}</td></tr>`)}</tbody></table></div>`
-    : html`<p class="ad-mini-empty">Chưa có hóa đơn. Hóa đơn được tạo ở trang Tính tiền phòng.</p>`}
-        </section>
-        ${current?.termsText ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Điều khoản</h2></div><div class="sr-panel-body"><p class="mb-0 ad-measure">${current.termsText}</p></div></section>` : ''}
-      </div>
-      <div class="ad-col-side">
-        <section class="sr-panel"><div class="sr-panel-head"><h2>Tiền cọc</h2>
+        </dl></div></section>
+        </div>
+        <div class="ad-pair">
+          <section class="sr-panel"><div class="sr-panel-head"><h2>Tiền cọc</h2>
           ${active && shortDeposit && session.can('deposits.receive') ? html`<div class="sr-panel-actions"><button type="button" class="btn btn-outline-primary btn-sm" data-action="deposit">Thu thêm cọc</button></div>` : ''}</div>
           <ul class="ad-price-list">
             <li><span>Cọc yêu cầu trên hợp đồng</span><strong class="num">${formatVnd(k.deposit.required)}</strong></li>
@@ -106,12 +104,31 @@ export default async function ContractDetailPage(ctx) {
             ${k.deposit.refunded ? html`<li><span>Đã hoàn</span><strong class="num">${formatVnd(k.deposit.refunded)}</strong></li>` : ''}
             <li class="is-total"><span>Đang giữ</span><strong class="num">${formatVnd(k.deposit.held)}</strong></li>
           </ul></section>
-        ${current ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Giá chốt theo hợp đồng</h2></div>
+          ${current ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Giá chốt theo hợp đồng</h2></div>
           <ul class="ad-price-list">${current.rates.filter((r) => !r.effectiveTo).map((r) => html`<li><span>${r.chargeType.name}${r.billingCycle === 'once' ? html`<small>Thu một lần</small>` : ''}</span><strong class="num">${formatNumber(r.unitPrice)} đ/${r.chargeType.unitLabel}</strong></li>`)}</ul></section>` : ''}
-        ${k.versions.length > 1 ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Các phiên bản</h2></div><ul class="ad-price-list">${k.versions.map((v) => html`<li><span>Phiên bản ${v.versionNo}<small>${v.changeReason || 'Bản đầu'}</small></span><span class="small num text-end">${formatDate(v.effectiveFrom)} – ${formatDate(v.displayEndOn)}</span></li>`)}</ul></section>` : ''}
-        ${k.termination ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Chấm dứt</h2></div><div class="sr-panel-body"><p class="mb-1">Ngày ${formatDate(k.termination.terminatedOn)}</p><p class="small text-muted-sr mb-0">${k.termination.reason}</p></div></section>` : ''}
-      </div>
+        </div>
+        ${k.versions.length > 1 || k.termination ? html`<div class="ad-pair">
+          ${k.versions.length > 1 ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Các phiên bản</h2></div><ul class="ad-price-list">${k.versions.map((v) => html`<li><span>Phiên bản ${v.versionNo}<small>${v.changeReason || 'Bản đầu'}</small></span><span class="small num text-end">${formatDate(v.effectiveFrom)} – ${formatDate(v.displayEndOn)}</span></li>`)}</ul></section>` : ''}
+          ${k.termination ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Chấm dứt</h2></div><div class="sr-panel-body"><p class="mb-1">Ngày ${formatDate(k.termination.terminatedOn)}</p><p class="small text-muted-sr mb-0">${k.termination.reason}</p></div></section>` : ''}
+        </div>` : ''}`)}
+      ${tabPanel('invoices', tab, html`<section class="sr-panel"><div class="sr-panel-head"><h2>Hóa đơn của hợp đồng</h2></div>
+          ${k.invoices.length ? html`<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Mã</th><th>Hạn thanh toán</th><th class="text-end">Tổng</th><th class="text-end">Còn lại</th><th>Trạng thái</th></tr></thead><tbody>
+            ${k.invoices.map((i) => html`<tr><td><a class="fw-semibold" href="${link(`/admin/invoices/${i.id}`)}">${i.code}</a></td><td class="num">${formatDate(i.dueOn)}</td><td class="text-end num">${formatVnd(i.totalAmount)}</td><td class="text-end num">${formatVnd(i.outstandingAmount)}</td><td>${invoiceBadges(i)}</td></tr>`)}</tbody></table></div>`
+    : html`<p class="ad-mini-empty">Chưa có hóa đơn. Hóa đơn được tạo ở trang Tính tiền phòng.</p>`}
+        </section>`)}
+      ${tabPanel('files', tab, html`
+        <section class="sr-panel"><div class="sr-panel-head"><h2>Tệp hợp đồng</h2><span class="sr-panel-note">${files.length} tệp</span>
+          ${canWrite && active ? html`<div class="sr-panel-actions"><button type="button" class="btn btn-outline-primary btn-sm" data-action="add-file">${icon('paperclip')} Thêm tệp</button></div>` : ''}</div>
+          ${files.length ? html`<ul class="ad-files">${files.map((f) => html`<li>${icon(fileIcon(f.file))}
+            <span class="ad-file-name"><strong>${f.file.fileName}</strong><small>${FILE_KIND[f.fileKind] || 'Tệp bổ sung'}, ${f.source}${f.file.scanStatus === 'missing' ? ', thiếu nội dung tệp' : ''}</small></span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="view-file" data-id="${f.file.id}">Xem</button>
+            ${f.attachmentId && canWrite && active ? html`<button type="button" class="ad-icon-btn is-danger" data-action="remove-file" data-id="${f.attachmentId}" aria-label="Xóa tệp ${f.file.fileName}" title="Xóa tệp">${icon('trash3')}</button>` : ''}</li>`)}</ul>`
+    : emptyState({ iconName: 'paperclip', title: 'Chưa có tệp', text: 'Thêm ảnh hoặc PDF của hợp đồng.' })}
+        </section>
+        ${current?.termsText ? html`<section class="sr-panel"><div class="sr-panel-head"><h2>Điều khoản</h2></div><div class="sr-panel-body"><p class="mb-0 ad-measure">${current.termsText}</p></div></section>` : ''}`)}
     </div>`);
+  cleanupTabs?.();
+  cleanupTabs = bindTabs(ctx.outlet.querySelector('[data-tabset]'), (next) => { tab = next; replaceQuery(next === 'overview' ? {} : { tab: next }); });
   };
 
   const withUpload = (onReady, options) => async (form) => {
@@ -122,6 +139,7 @@ export default async function ContractDetailPage(ctx) {
   };
 
   await render();
+  ctx.onCleanup(() => cleanupTabs?.());
   ctx.onCleanup(bindActions(ctx.outlet, {
     'view-file': async (btn) => {
       const result = await runAction(() => filesApi.downloadUrl(btn.dataset.id));

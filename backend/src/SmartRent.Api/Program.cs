@@ -33,7 +33,7 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<SmartRent.Api.Features.Auth.AuthSessionService>();
 // Repository Ticket dùng connection pool chung; DataProtection ký link xem ảnh có hạn sử dụng.
 builder.Services.AddScoped<SmartRent.Api.Features.Tickets.TicketRepository>();
-builder.Services.AddDataProtection();
+ProductionSetup.AddProductionInfrastructure(builder);
 builder.Services.AddScoped<SmartRent.Api.Features.Files.TicketFileStore>();
 // Trợ lý AI chỉ đọc cho admin và khách; khóa/endpoint đọc từ User Secrets hoặc biến môi trường Chatbot__*.
 SmartRent.Api.Features.Chatbot.ChatbotSetup.AddChatbot(builder.Services, builder.Configuration);
@@ -89,6 +89,7 @@ if (app.Environment.IsDevelopment())
 
 // Ánh xạ các route từ controller, ví dụ /api/v1/dashboard/room-stats-dev.
 SmartRent.Api.Features.ApiPay.ApiPaySetup.UseApiPayProxy(app);
+ProductionSetup.UseProductionInfrastructure(app);
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
